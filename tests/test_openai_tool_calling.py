@@ -2,11 +2,11 @@
 import pytest
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
-from src.fluent_llm.providers.openai.gpt import OpenAIProvider
-from src.fluent_llm.tools import Tool
-from src.fluent_llm.messages import TextMessage, AgentMessage, ToolCallMessage, Role
-from src.fluent_llm.conversation import MessageList
-from src.fluent_llm.prompt import Prompt, ResponseType
+from fluent_llm.providers.openai.gpt import OpenAIProvider
+from fluent_llm.tools import Tool
+from fluent_llm.messages import TextMessage, AgentMessage, ToolCallMessage, Role
+from fluent_llm.conversation import MessageList
+from fluent_llm.prompt import Prompt, ResponseType
 
 
 # Sample tool functions for testing

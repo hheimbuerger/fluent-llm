@@ -9,6 +9,7 @@ def anthropic_llm():
     return llm.provider('anthropic')
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_text_generation_live_async(anthropic_llm):
     """Live test: asynchronous text generation with the fluent interface (real API)."""
@@ -20,6 +21,7 @@ async def test_text_generation_live_async(anthropic_llm):
     print("Text response:", response)
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_image_in(anthropic_llm):
     """Live test: text generation with image in."""
@@ -33,6 +35,7 @@ async def test_image_in(anthropic_llm):
     print("Text response:", response)
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_usage_stats_live(anthropic_llm):
     """Live test: verify that get_last_call_stats works after various Anthropic API calls."""
@@ -74,6 +77,7 @@ async def test_usage_stats_live(anthropic_llm):
     # assert stats3 and "No usage information" not in stats3
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_tool_calling_conversation_live():
     """Test complete tool calling conversation flow with real Anthropic API."""

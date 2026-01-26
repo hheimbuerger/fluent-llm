@@ -39,3 +39,17 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+# Test discovery
+testpaths = ["tests"]
+# Async test support
+asyncio_mode = "auto"
+# Custom markers for test categorization
+markers = [
+    "live: marks tests that make real API calls (deselect with '-m \"not live\"')",
+    "unit: marks unit tests (select with '-m unit')",
+    "integration: marks integration tests (select with '-m integration')",
+]
+# Default options
+addopts = "-v"

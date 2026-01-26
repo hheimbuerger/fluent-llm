@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from fluent_llm import llm
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_text_generation_live_async():
     """Live test: asynchronous text generation with the fluent interface (real API)."""
@@ -15,6 +16,7 @@ async def test_text_generation_live_async():
     print("Text response:", response)
 
 
+@pytest.mark.live
 def test_text_generation_live_sync():
     """Live test: synchronous text generation with the fluent interface (real API)."""
     response = llm\
@@ -25,6 +27,7 @@ def test_text_generation_live_sync():
     print("Text response:", response)
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_structured_output_live():
     """Live test: async text generation with structured output (real API)."""
@@ -44,6 +47,7 @@ async def test_structured_output_live():
     print(f"Structured response - Score: {response.score}, Reason: {response.reason}")
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_image_in():
     """Live test: text generation with image in."""
@@ -58,6 +62,7 @@ async def test_image_in():
     print("Text response:", response)
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_image_in_structured_out():
     class PaintingEvaluation(BaseModel):
@@ -75,6 +80,7 @@ async def test_image_in_structured_out():
     print(response)
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_image_generation():
     """
@@ -104,6 +110,7 @@ async def test_image_generation():
     # img.show()
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_audio_in():
     """Live test: text generation with the fluent interface (real API)."""
@@ -118,6 +125,7 @@ async def test_audio_in():
     print("Text response:", response)
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_audio_out():
     """Live test: text generation with the fluent interface (real API)."""
@@ -132,6 +140,7 @@ async def test_audio_out():
     print("Response:", response)
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_usage_stats():
     """Live test: verify that get_last_call_stats works after an API call."""
@@ -173,6 +182,7 @@ async def test_usage_stats():
     assert len(str(llm.usage)) > 0
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_tool_calling_live():
     """Live test: tool calling with OpenAI provider."""

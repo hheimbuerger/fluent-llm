@@ -15,9 +15,9 @@ Express every LLM interaction in your app prototypes in a single statement, with
 - **Automatic coroutines** Can be used both in async and sync contexts.
 - **Modern Python:** Type hints, async/await, and dataclasses throughout.
 
-## Examples
+## Quick start
 
-TBD three good examples, a simple one, maybe one with audio, one with tool calling?
+TBD three good, short examples, a simple one, maybe one with audio, one with tool calling?
 
 ## Overview
 
@@ -31,7 +31,7 @@ This library supports two related, but distinct prompt building paradigms:
 The `llm` global instance can be used to build prompts, using the following mutators:
 
 * `.agent(str)`: Sets the agent description, defines system behavior.
-* `.assistant(str)`: Prefills an LLM response.
+* `.assistant(str)`: Injects an assistant message into the conversation (useful for priming or few-shot examples).
 * `.context(str)`: Passes textual context to the LLM.
 * `.request(str)`: Passes the main request to the LLM. (Identical to `.context()`, just used to clarify the intent.)
 * `.image(filename | PIL.Image)`: Passes an image to the LLM.
@@ -39,6 +39,32 @@ The `llm` global instance can be used to build prompts, using the following muta
 * `.tool(tool_func)` or `.tools(tool_func1, tool_func2, ...)`: Registers functions as potential tool calls to offer to the LLM.
 
 Other mutators change the behavior of the system, e.g. `.provider()`, `.model()` and `.call_limit()`. We'll discuss these later.
+
+### Assistant Message Injection
+
+The `.assistant()` method allows you to inject assistant messages into your conversation. This is useful for:
+
+- **Few-shot learning**: Provide example responses to guide the model's behavior
+- **Conversation priming**: Start with a specific assistant response
+- **Conversation restoration**: Continue from a saved conversation state
+
+```python
+# Few-shot example
+response = llm \
+    .agent("You are a helpful translator.") \
+    .request("Translate 'hello' to French") \
+    .assistant("Bonjour") \
+    .request("Translate 'goodbye' to French") \
+    .prompt()
+# Expected: "Au revoir"
+
+# Priming a conversation
+conversation = llm \
+    .agent("You are a creative writer.") \
+    .assistant("I'm ready to help you craft amazing stories!") \
+    .request("Write a short story about a robot") \
+    .prompt_conversation()
+```
 
 ## Submitting prompts
 
@@ -59,16 +85,68 @@ They will either return the desired response if processing was successful, or ra
 
 Alternatively, begin a conversation:
 
-* `.start_conversation()`: Starts a conversation with the LLM, and returns a `LLMConversation` instance.
+* `.prompt_conversation()`: Starts a conversation with the LLM, and returns a `LLMConversation` instance.
 
 This instance implements the async generator protocol, and can be used to iterate over the responses from the LLM.
 
 ```python
-for message in conversation:
-    # ...
+conversation = llm \
+    .agent("You are a helpful assistant.") \
+    .request("What is Python?") \
+    .prompt_conversation()
+
+async for message in conversation:
+    print(f"Assistant: {message.text}")
 ```
 
-Afterwards, you can retrieve a new builder from `conversation.llm_continuation`, which you can use to follow-up with more one-shot prompts and keep the conversation going.
+Afterwards, you can retrieve a new builder from `conversation.continuation`, which you can use to follow-up with more prompts and keep the conversation going.
+
+```python
+# Continue the conversation
+follow_up = conversation.continuation \
+    .request("Tell me more about Python functions") \
+    .prompt_conversation()
+
+async for message in follow_up:
+    print(f"Assistant: {message.text}")
+```
+
+### Conversation Continuation Patterns
+
+The continuation system allows you to seamlessly continue conversations:
+
+```python
+# Start a conversation
+conversation = llm \
+    .agent("You are a math tutor.") \
+    .request("What is 2 + 2?") \
+    .prompt_conversation()
+
+async for message in conversation:
+    print(message.text)  # "2 + 2 equals 4."
+
+# Continue with follow-up questions
+continuation = conversation.continuation \
+    .request("What about 3 + 3?") \
+    .prompt_conversation()
+
+async for message in continuation:
+    print(message.text)  # "3 + 3 equals 6."
+
+# Access continuation at any time during iteration
+conversation = llm.request("Count to 5").prompt_conversation()
+count = 0
+async for message in conversation:
+    count += 1
+    if count == 2:
+        # Stop early and continue with a different request
+        break
+
+# The conversation has the partial response
+follow_up = conversation.continuation \
+    .request("Now count backwards from 5") \
+    .prompt_conversation()
+```
 
 ## Getting Started
 
@@ -223,6 +301,36 @@ response = await llm \
     .prompt()
 ```
 
+## Conversation Serialization
+
+Fluent LLM supports model-agnostic conversation serialization, allowing you to save and restore conversations across sessions.
+
+Use the `.save(filename | Path object | stream)` method on a conversation to persist it.
+
+Use the `.load_conversation(filename | Path object | stream)` method on a builder to restore a conversation:
+
+Once loaded, you can continue conversations with any configuration.
+
+Model selections, tool call definitions, etc. are *not* persisted.
+
+```python
+# Load a conversation
+conversation = llm.load_conversation(requests.get(url, stream=True).raw)
+
+# Continue with a different provider or model
+continuation = conversation.continuation \
+    .provider("anthropic") \
+    .model("claude-sonnet-4-20250514") \
+    .request("Tell me more") \
+    .prompt_conversation()
+
+async for message in continuation:
+    print(message.text)
+
+# Save the updated conversation
+continuation.save(Path("conversations/my_conversation_continued.json"))
+```
+
 ## Tool Calls
 
 TBD
@@ -254,22 +362,7 @@ uv sync --dev
 
 ### Running Tests
 
-All tests are run with `uv`:
-
-```bash
-uv run pytest
-```
-
-### Mocked Tests
-- Located in `tests/test_mocked.py`.
-- Do **not** require a real OpenAI API key or network access.
-- Fast and safe for CI or local development.
-
-### Live API Tests
-- Located in `tests/test_live_api_*.py`.
-- **Require** a valid API KEY and internet access.
-- Will consume credits!
-- Run only when you want to test real OpenAI integration.
+See [TESTING.md](TESTING.md) for complete testing documentation.
 
 ## License
 

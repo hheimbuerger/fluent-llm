@@ -16,6 +16,7 @@ from fluent_llm.builder import LLMPromptBuilder
 class TestAsyncGeneratorLiveIntegration:
     """Live integration tests for async generator conversations."""
 
+    @pytest.mark.live
     @pytest.mark.asyncio
     async def test_manual_iteration_pattern_from_example(self):
         """Test the exact usage pattern from example.py with manual iteration."""
@@ -81,6 +82,7 @@ class TestAsyncGeneratorLiveIntegration:
             if continuation_builder:
                 assert isinstance(continuation_builder, LLMPromptBuilder)
 
+    @pytest.mark.live
     @pytest.mark.asyncio
     async def test_async_for_loop_pattern(self):
         """Test async for loop iteration pattern."""
@@ -117,6 +119,7 @@ class TestAsyncGeneratorLiveIntegration:
         continuation_builder = conversation.continuation
         assert isinstance(continuation_builder, LLMPromptBuilder)
 
+    @pytest.mark.live
     @pytest.mark.asyncio
     async def test_conversation_with_continuation(self):
         """Test conversation and continuation builder functionality."""
@@ -167,6 +170,7 @@ class TestAsyncGeneratorLiveIntegration:
         
         assert len(follow_up_messages) >= 1
 
+    @pytest.mark.live
     @pytest.mark.asyncio
     async def test_tool_error_handling_in_async_generator(self):
         """Test that tool errors are properly handled in the async generator."""
@@ -207,6 +211,7 @@ class TestAsyncGeneratorLiveIntegration:
 
 
 
+    @pytest.mark.live
     def test_conversation_method_signature_validation(self):
         """Test that prompt_conversation method has correct signature."""
         

@@ -10,11 +10,14 @@ from fluent_llm.builder import LLMPromptBuilder
 from fluent_llm.messages import TextMessage, AgentMessage, ToolCallMessage, Role
 
 
-# Skip all tests in this module if API keys are not available
-pytestmark = pytest.mark.skipif(
-    not os.getenv("ANTHROPIC_API_KEY"),
-    reason="ANTHROPIC_API_KEY not set - skipping live API tests"
-)
+# Mark all tests in this module as live tests
+pytestmark = [
+    pytest.mark.live,
+    pytest.mark.skipif(
+        not os.getenv("ANTHROPIC_API_KEY"),
+        reason="ANTHROPIC_API_KEY not set - skipping live API tests"
+    )
+]
 
 
 class TestRealConversationFlows:
