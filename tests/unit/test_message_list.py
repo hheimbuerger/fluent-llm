@@ -1,6 +1,7 @@
 """Unit tests for MessageList serialization and operations."""
 import pytest
-from fluent_llm.conversation import MessageList, MessageListDeserializationError
+from fluent_llm.conversation import MessageList
+from fluent_llm.exceptions import MessageListDeserializationError
 from fluent_llm.messages import TextMessage, AgentMessage, ToolCallMessage, Role
 
 

@@ -12,27 +12,12 @@ import pathlib
 from dataclasses import dataclass, field
 from typing import Any, AsyncGenerator, IO, TYPE_CHECKING
 from .messages import Message, TextMessage, AgentMessage, ToolCallMessage, Role, ResponseType
+from .exceptions import MessageListDeserializationError, DeltaApplicationError, ConversationConfigurationError
 
 if TYPE_CHECKING:
     from .model_selector import ModelSelectionStrategy, DefaultModelSelectionStrategy
     from .prompt import Prompt
     from .tools import Tool
-
-
-# Custom exceptions
-class MessageListDeserializationError(Exception):
-    """Raised when MessageList data is invalid."""
-    pass
-
-
-class DeltaApplicationError(Exception):
-    """Raised when deltas cannot be applied to conversation."""
-    pass
-
-
-class ConversationConfigurationError(Exception):
-    """Raised when conversation configuration is invalid."""
-    pass
 
 
 class MessageList:

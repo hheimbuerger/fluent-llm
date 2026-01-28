@@ -1,7 +1,8 @@
 """Unit tests for LLMConversation."""
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from fluent_llm.conversation import LLMConversation, ConversationConfig, ConversationConfigurationError
+from fluent_llm.conversation import LLMConversation, ConversationConfig
+from fluent_llm.exceptions import ConversationConfigurationError
 from fluent_llm.messages import TextMessage, AgentMessage, Role
 
 

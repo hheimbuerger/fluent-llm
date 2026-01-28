@@ -17,7 +17,8 @@ from .model_selector import ModelSelectionStrategy, DefaultModelSelectionStrateg
 from .prompt import Prompt
 from .tools import Tool
 from fluent_llm import usage_tracker
-from .conversation import MessageList, LLMConversation, ConversationConfig, DeltaApplicationError
+from .conversation import MessageList, LLMConversation, ConversationConfig
+from .exceptions import DeltaApplicationError
 
 __all__: Sequence[str] = [
     "llm",

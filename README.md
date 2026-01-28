@@ -154,6 +154,42 @@ follow_up = conversation.continuation \
 
 TBD
 
+### Importing the Library
+
+For the best experience, use a star import to get everything you need:
+
+```python
+from fluent_llm import *
+```
+
+This gives you access to `llm`, the main builder instance you'll use for all interactions. For most use cases, this is all you need.
+
+If you prefer explicit imports:
+
+```python
+from fluent_llm import llm  # The main builder - required
+from fluent_llm import MessageList  # Optional, for conversation serialization
+```
+
+For exception handling, import from the exceptions module:
+
+```python
+from fluent_llm.exceptions import (
+    LLMRefusalError,
+    MessageListDeserializationError,
+    DeltaApplicationError,
+    ConversationConfigurationError,
+)
+```
+
+For structured outputs, you'll need Pydantic's `BaseModel`:
+
+```python
+from pydantic import BaseModel
+```
+
+All examples below assume you've imported `llm` using one of these methods.
+
 ### Setting API Keys
 
 ```bash
