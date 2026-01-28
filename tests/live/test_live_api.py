@@ -1,327 +1,331 @@
-"""Live API integration tests for the new architecture.
+"""Live API integration tests with provider parametrization.
 
 These tests make real API calls and require valid API keys.
-They are skipped if the required environment variables are not set.
+Run with: pytest tests/live/test_live_api.py -m live
 """
 import pytest
-import os
+from PIL.Image import Image
+from pydantic import BaseModel
 from fluent_llm import llm, MessageList
 from fluent_llm.conversation import LLMConversation
-from fluent_llm.builder import LLMPromptBuilder
 from fluent_llm.messages import TextMessage, AgentMessage, ToolCallMessage, Role
 
 
-# Mark all tests in this module as live tests
-pytestmark = [
-    pytest.mark.live,
-    pytest.mark.skipif(
-        not os.getenv("ANTHROPIC_API_KEY"),
-        reason="ANTHROPIC_API_KEY not set - skipping live API tests"
-    )
-]
+# Provider fixture with parametrization
+@pytest.fixture(params=['openai', 'anthropic'])
+def provider(request):
+    """Provider fixture that runs tests with both OpenAI and Anthropic."""
+    return llm.provider(request.param)
 
 
-class TestRealConversationFlows:
-    """Test real conversation flows with API calls."""
-
-    @pytest.mark.asyncio
-    async def test_simple_conversation(self):
-        """Test a simple conversation with real API."""
-        builder = LLMPromptBuilder().agent("You are a helpful assistant. Be concise.").request("Say hello in one word.")
-        conversation = builder.prompt_conversation()
-        
-        messages = []
-        async for message in conversation:
-            messages.append(message)
-        
-        # Verify we got a response
-        assert len(messages) >= 1
-        assert isinstance(messages[-1], TextMessage)
-        assert messages[-1].role == Role.ASSISTANT
-        assert len(messages[-1].text) > 0
-        
-        # Verify conversation has all messages
-        assert len(conversation.messages) >= 2  # At least user + assistant
-
-    @pytest.mark.asyncio
-    async def test_multi_turn_conversation(self):
-        """Test multi-turn conversation with real API."""
-        # First turn
-        builder1 = LLMPromptBuilder().agent("You are a helpful assistant. Be very concise.").request("What is 2+2?")
-        conversation1 = builder1.prompt_conversation()
-        
-        messages1 = []
-        async for message in conversation1:
-            messages1.append(message)
-        
-        assert len(messages1) >= 1
-        first_response = messages1[-1].text
-        assert "4" in first_response or "four" in first_response.lower()
-        
-        # Second turn using continuation
-        continuation = conversation1.continuation
-        builder2 = continuation.request("What is that number plus 3?")
-        
-        # Apply deltas and reset generator
-        conversation1.messages.extend(builder2._delta_messages)
-        conversation1._generator = None
-        
-        messages2 = []
-        async for message in conversation1:
-            messages2.append(message)
-        
-        assert len(messages2) >= 1
-        second_response = messages2[-1].text
-        assert "7" in second_response or "seven" in second_response.lower()
-
-    @pytest.mark.asyncio
-    async def test_assistant_message_injection(self):
-        """Test injecting assistant messages in conversation."""
-        builder = (LLMPromptBuilder()
-                   .agent("You are a helpful assistant.")
-                   .request("What is the capital of France?")
-                   .assistant("The capital of France is Paris.")
-                   .request("What about Germany?"))
-        
-        conversation = builder.prompt_conversation()
-        
-        # Verify assistant message was injected
-        assert len(conversation.messages) == 4
-        assert conversation.messages[2].role == Role.ASSISTANT
-        assert "Paris" in conversation.messages[2].text
-        
-        # Execute and get response
-        messages = []
-        async for message in conversation:
-            messages.append(message)
-        
-        assert len(messages) >= 1
-        response = messages[-1].text
-        assert "Berlin" in response or "berlin" in response.lower()
+@pytest.fixture
+def openai_only():
+    """OpenAI-only provider fixture for provider-specific tests."""
+    return llm.provider('openai')
 
 
-class TestSerializationWithRealData:
-    """Test serialization with actual conversation data."""
-
-    @pytest.mark.asyncio
-    async def test_serialize_real_conversation(self):
-        """Test serializing a real conversation."""
-        # Have a real conversation
-        builder = LLMPromptBuilder().agent("You are helpful. Be concise.").request("What is Python?")
-        conversation = builder.prompt_conversation()
-        
-        messages = []
-        async for message in conversation:
-            messages.append(message)
-        
-        # Serialize
-        data = conversation.messages.to_dict()
-        
-        # Verify serialization
-        assert "version" in data
-        assert "messages" in data
-        assert len(data["messages"]) >= 2
-        
-        # Deserialize
-        restored_messages = MessageList.from_dict(data)
-        
-        # Verify restoration
-        assert len(restored_messages) == len(conversation.messages)
-        for i, msg in enumerate(restored_messages):
-            assert type(msg) == type(conversation.messages[i])
-            if hasattr(msg, 'text'):
-                assert msg.text == conversation.messages[i].text
-
-    @pytest.mark.asyncio
-    async def test_continue_after_serialization(self):
-        """Test continuing a conversation after serialization/restoration."""
-        # First conversation
-        builder1 = LLMPromptBuilder().agent("You are helpful. Be concise.").request("What is 5+5?")
-        conversation1 = builder1.prompt_conversation()
-        
-        messages1 = []
-        async for message in conversation1:
-            messages1.append(message)
-        
-        # Serialize
-        data = conversation1.messages.to_dict()
-        
-        # Restore to new conversation
-        restored_messages = MessageList.from_dict(data)
-        conversation2 = LLMConversation(messages=restored_messages)
-        
-        # Continue the conversation
-        continuation = conversation2.continuation
-        builder2 = continuation.request("What is that times 2?")
-        
-        # Apply deltas and reset generator
-        conversation2.messages.extend(builder2._delta_messages)
-        conversation2._generator = None
-        
-        messages2 = []
-        async for message in conversation2:
-            messages2.append(message)
-        
-        assert len(messages2) >= 1
-        response = messages2[-1].text
-        assert "20" in response or "twenty" in response.lower()
+# Tests that run on both providers
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_text_generation(provider):
+    """Test text generation with both providers."""
+    response = await provider\
+        .agent("You are terse.")\
+        .request("Say hi in one word.")\
+        .prompt()
+    assert isinstance(response, str)
+    assert len(response) > 0
+    print(f"Text response: {response}")
 
 
-class TestToolCallingWithNewArchitecture:
-    """Test tool calling with the new architecture."""
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_structured_output(provider):
+    """Test structured output with both providers."""
+    class EvaluationResult(BaseModel):
+        """Example type for structured output."""
+        score: int
+        reason: str
 
-    @pytest.mark.asyncio
-    async def test_simple_tool_call(self):
-        """Test a simple tool call."""
-        def get_weather(location: str) -> str:
-            """Get the weather for a location."""
-            return f"The weather in {location} is sunny and 22°C."
-        
-        builder = (LLMPromptBuilder()
-                   .agent("You are a helpful assistant.")
-                   .tool(get_weather)
-                   .request("What's the weather in Paris?"))
-        
-        conversation = builder.prompt_conversation()
-        
-        messages = []
-        async for message in conversation:
-            messages.append(message)
-        
-        # Should have at least tool call and final response
-        assert len(messages) >= 2
-        
-        # Find tool call message
-        tool_call_msg = None
-        for msg in messages:
-            if isinstance(msg, ToolCallMessage):
-                tool_call_msg = msg
-                break
-        
-        assert tool_call_msg is not None
-        assert tool_call_msg.tool_name == "get_weather"
-        assert "Paris" in str(tool_call_msg.arguments)
-        assert tool_call_msg.result is not None
-        assert "sunny" in tool_call_msg.result
+    response = await provider\
+        .agent("You are an art evaluator.")\
+        .request("Rate the Mona Lisa on a scale of 1-10 and explain your rating.")\
+        .prompt_for_type(EvaluationResult)
 
-    @pytest.mark.asyncio
-    async def test_multiple_tool_calls(self):
-        """Test multiple tool calls in sequence."""
-        def add(a: int, b: int) -> int:
-            """Add two numbers."""
-            return a + b
-        
-        def multiply(a: int, b: int) -> int:
-            """Multiply two numbers."""
-            return a * b
-        
-        builder = (LLMPromptBuilder()
-                   .agent("You are a helpful math assistant.")
-                   .tools(add, multiply)
-                   .request("What is (5 + 3) * 2?"))
-        
-        conversation = builder.prompt_conversation()
-        
-        messages = []
-        async for message in conversation:
-            messages.append(message)
-        
-        # Should have tool calls
-        tool_calls = [msg for msg in messages if isinstance(msg, ToolCallMessage)]
-        assert len(tool_calls) >= 1
-        
-        # Final response should have the answer
-        final_response = messages[-1]
-        assert isinstance(final_response, TextMessage)
-        assert "16" in final_response.text or "sixteen" in final_response.text.lower()
-
-    @pytest.mark.asyncio
-    async def test_serialize_conversation_with_tool_calls(self):
-        """Test serializing a conversation that includes tool calls."""
-        def get_time() -> str:
-            """Get the current time."""
-            return "12:00 PM"
-        
-        builder = (LLMPromptBuilder()
-                   .agent("You are helpful.")
-                   .tool(get_time)
-                   .request("What time is it?"))
-        
-        conversation = builder.prompt_conversation()
-        
-        messages = []
-        async for message in conversation:
-            messages.append(message)
-        
-        # Serialize
-        data = conversation.messages.to_dict()
-        
-        # Verify tool call is in serialized data
-        tool_call_found = False
-        for msg_data in data["messages"]:
-            if msg_data.get("type") == "ToolCallMessage":
-                tool_call_found = True
-                assert msg_data["tool_name"] == "get_time"
-                break
-        
-        assert tool_call_found
-        
-        # Deserialize
-        restored_messages = MessageList.from_dict(data)
-        
-        # Verify tool call is restored
-        tool_call_msg = None
-        for msg in restored_messages:
-            if isinstance(msg, ToolCallMessage):
-                tool_call_msg = msg
-                break
-        
-        assert tool_call_msg is not None
-        assert tool_call_msg.tool_name == "get_time"
+    assert isinstance(response, EvaluationResult)
+    assert 1 <= response.score <= 10
+    assert isinstance(response.reason, str) and len(response.reason) > 0
+    print(f"Structured response - Score: {response.score}, Reason: {response.reason}")
 
 
-class TestCrossModelContinuation:
-    """Test continuing conversations across different models."""
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_image_input(provider):
+    """Test text generation with image input on both providers."""
+    response = await provider\
+        .agent("You are an art evaluator.")\
+        .context("You received this painting from your client.")\
+        .image("tests/resources/painting.png")\
+        .request("Please evaluate this painting and state your opinion whether it's museum-worthy.")\
+        .prompt()
+    assert isinstance(response, str)
+    assert len(response) > 0
+    print(f"Image evaluation response: {response}")
 
-    @pytest.mark.asyncio
-    async def test_continue_with_different_model(self):
-        """Test continuing a conversation with a different model."""
-        # First conversation with one model
-        builder1 = (LLMPromptBuilder()
-                    .agent("You are helpful. Be concise.")
-                    .model("claude-3-haiku")
-                    .request("What is 10+10?"))
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_image_input_structured_output(provider):
+    """Test image input with structured output on both providers."""
+    class PaintingEvaluation(BaseModel):
+        museum_worthy: bool
+        reason: str
+
+    response = await provider\
+        .agent("You are an art evaluator.")\
+        .context("You received this painting and were tasked to evaluate whether it's museum-worthy.")\
+        .image("tests/resources/painting.png")\
+        .prompt_for_type(PaintingEvaluation)
+    
+    assert isinstance(response, PaintingEvaluation)
+    assert len(response.reason) > 0
+    print(f"Structured evaluation: {response}")
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_usage_stats(provider):
+    """Test usage statistics tracking on both providers."""
+    # Simple text generation
+    response = await provider\
+        .request("How tall is the Fernsehturm in Berlin?")\
+        .prompt()
+    assert 'Berlin' in response or 'berlin' in response.lower()
+
+    # Verify usage stats
+    assert provider.usage.cost.total_call_cost_usd > 0
+    assert len(str(provider.usage)) > 0
+    assert 'input_tokens' in provider.usage.cost.breakdown
+    assert 'output_tokens' in provider.usage.cost.breakdown
+    print(f"Usage stats: {provider.usage}")
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_tool_calling_with_prompt(provider):
+    """Test tool calling with .prompt() - automatic tool unrolling."""
+    from unittest.mock import Mock
+    
+    # Create a real function that we'll spy on
+    call_tracker = Mock()
+    
+    def get_weather(location: str) -> str:
+        """Get the current weather for a location.
         
-        conversation1 = builder1.prompt_conversation()
+        Args:
+            location: The city name
+            
+        Returns:
+            Weather description
+        """
+        # Track the call
+        call_tracker(location=location)
+        return f"The weather in {location} is sunny and 22°C"
+    
+    # Let the model selector choose the appropriate model for tool calling
+    response = await provider\
+        .agent("You are a helpful assistant. Use the get_weather tool when asked about weather.")\
+        .tool(get_weather)\
+        .request("What's the weather like in Paris?")\
+        .prompt()
+    
+    # Assert the tool was actually called by the LLM
+    assert call_tracker.called, "Tool was not called by the LLM"
+    assert call_tracker.call_count >= 1, f"Tool was called {call_tracker.call_count} times"
+    
+    # Verify the tool was called with the correct argument
+    call_args = call_tracker.call_args
+    assert call_args is not None, "Tool was called but no arguments captured"
+    location_arg = call_args[1].get('location')
+    assert location_arg is not None, "Tool was called without location argument"
+    assert "paris" in location_arg.lower(), f"Tool was called with unexpected location: {location_arg}"
+    
+    # Verify the final response includes the tool result
+    assert isinstance(response, str)
+    assert "Paris" in response or "paris" in response.lower()
+    assert "sunny" in response.lower() or "22" in response
+    
+    print(f"Tool was called {call_tracker.call_count} time(s) with: {call_tracker.call_args}")
+    print(f"Final response: {response}")
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_tool_calling_with_prompt_conversation(provider):
+    """Test tool calling with .prompt_conversation() - manual iteration."""
+    from unittest.mock import Mock
+    
+    # Create a real function that we'll spy on
+    call_tracker = Mock()
+    
+    def get_weather(location: str) -> str:
+        """Get current weather for a location.
         
-        messages1 = []
-        async for message in conversation1:
-            messages1.append(message)
-        
-        assert len(messages1) >= 1
-        
-        # Serialize
-        data = conversation1.messages.to_dict()
-        
-        # Restore and continue with different model
-        restored_messages = MessageList.from_dict(data)
-        conversation2 = LLMConversation(messages=restored_messages)
-        
-        continuation = conversation2.continuation
-        builder2 = continuation.model("claude-3-sonnet").request("What is that plus 5?")
-        
-        # Apply deltas and reset generator
-        conversation2.messages.extend(builder2._delta_messages)
-        conversation2.apply_config_deltas(builder2._delta_config)
-        conversation2._generator = None
-        
-        messages2 = []
-        async for message in conversation2:
-            messages2.append(message)
-        
-        assert len(messages2) >= 1
-        response = messages2[-1].text
-        assert "25" in response or "twenty" in response.lower()
+        Args:
+            location: The city name
+            
+        Returns:
+            Weather description
+        """
+        # Track the call
+        call_tracker(location=location)
+        return f"Weather in {location}: Sunny, 25°C"
+    
+    # Let the model selector choose the appropriate model for tool calling
+    conversation = provider\
+        .agent("You are a helpful assistant. Use the get_weather tool when asked about weather.")\
+        .tool(get_weather)\
+        .request("What's the weather in Tokyo?")\
+        .prompt_conversation()
+    
+    # Collect messages by iterating
+    messages = []
+    async for message in conversation:
+        messages.append(message)
+    
+    # Assert the tool was actually called by the LLM
+    assert call_tracker.called, "Tool was not called by the LLM"
+    assert call_tracker.call_count >= 1, f"Tool was called {call_tracker.call_count} times"
+    
+    # Verify the tool was called with the correct argument
+    call_args = call_tracker.call_args
+    assert call_args is not None, "Tool was called but no arguments captured"
+    location_arg = call_args[1].get('location')
+    assert location_arg is not None, "Tool was called without location argument"
+    assert "tokyo" in location_arg.lower(), f"Tool was called with unexpected location: {location_arg}"
+    
+    # Verify we got messages
+    assert len(messages) >= 1, "No messages received from conversation"
+    
+    # Verify final response mentions Tokyo and the weather
+    final_response = str(messages[-1])
+    assert "Tokyo" in final_response or "tokyo" in final_response.lower()
+    assert "sunny" in final_response.lower() or "25" in final_response
+    
+    print(f"Tool was called {call_tracker.call_count} time(s) with: {call_tracker.call_args}")
+    print(f"Received {len(messages)} messages")
+    print(f"Final response: {final_response}")
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_conversation_continuation(provider):
+    """Test conversation continuation on both providers."""
+    # First turn
+    conversation = provider\
+        .agent("You are helpful. Be concise.")\
+        .request("What is 2+2?")\
+        .prompt_conversation()
+    
+    messages1 = []
+    async for message in conversation:
+        messages1.append(message)
+    
+    assert len(messages1) >= 1
+    first_response = messages1[-1].text
+    assert "4" in first_response or "four" in first_response.lower()
+    
+    # Continue conversation
+    continuation = conversation.continuation
+    next_conversation = continuation.request("What is that plus 3?").prompt_conversation()
+    
+    messages2 = []
+    async for message in next_conversation:
+        messages2.append(message)
+    
+    assert len(messages2) >= 1
+    second_response = messages2[-1].text
+    assert "7" in second_response or "seven" in second_response.lower()
+    print(f"Continuation response: {second_response}")
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_serialization_and_restoration(provider):
+    """Test conversation serialization and restoration on both providers."""
+    # Have a conversation
+    conversation = provider\
+        .agent("You are helpful. Be concise.")\
+        .request("What is Python?")\
+        .prompt_conversation()
+    
+    messages = []
+    async for message in conversation:
+        messages.append(message)
+    
+    # Serialize
+    data = conversation.messages.to_dict()
+    assert "version" in data
+    assert "messages" in data
+    assert len(data["messages"]) >= 2
+    
+    # Deserialize
+    restored_messages = MessageList.from_dict(data)
+    assert len(restored_messages) == len(conversation.messages)
+    
+    # Verify restoration
+    for i, msg in enumerate(restored_messages):
+        assert type(msg) == type(conversation.messages[i])
+        if hasattr(msg, 'text'):
+            assert msg.text == conversation.messages[i].text
+    
+    print(f"Serialization successful: {len(data['messages'])} messages")
+
+
+# OpenAI-specific tests
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_image_generation_openai(openai_only):
+    """Test image generation (OpenAI only)."""
+    image = await openai_only\
+        .agent("You are a 17th century classic painter.")\
+        .context("You were paid 10 francs for creating a portrait.")\
+        .request('Create a portrait of Louis XIV.')\
+        .prompt_for_image()
+
+    assert isinstance(image, Image)
+    assert image.format in ['PNG', 'JPEG', 'WEBP']
+    print(f"Generated image: {image.size[0]}x{image.size[1]} {image.format}")
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_audio_input_openai(openai_only):
+    """Test audio input (OpenAI only)."""
+    response = await openai_only\
+        .agent("You are a biologist.")\
+        .audio("tests/resources/maybe_cat.mp3")\
+        .request("What animal is this?")\
+        .prompt()
+    
+    assert isinstance(response, str)
+    assert 'cat' in response.lower()
+    print(f"Audio input response: {response}")
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_audio_output_openai(openai_only):
+    """Test audio output (OpenAI only)."""
+    response = await openai_only\
+        .agent("You are a cat.")\
+        .request("Meow!")\
+        .prompt_for_audio()
+    
+    assert isinstance(response[0], str)
+    assert isinstance(response[1], bytes)
+    assert 'meow' in response[0].lower()
+    print(f"Audio output response: {response[0]}")
 
 
 if __name__ == "__main__":
