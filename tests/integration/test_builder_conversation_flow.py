@@ -211,22 +211,22 @@ class TestConfigurationManagement:
         from fluent_llm import Models, Providers
         
         builder = (llm
-                   .model(Models.GPT_4O_MINI)
+                   .model(Models.GPT_5_MINI)
                    .provider(Providers.OPENAI))
         
         assert "preferred_model" in builder._delta_config
         assert "preferred_provider" in builder._delta_config
-        assert builder._delta_config["preferred_model"] == Models.GPT_4O_MINI
+        assert builder._delta_config["preferred_model"] == Models.GPT_5_MINI
         assert builder._delta_config["preferred_provider"] == Providers.OPENAI
 
     def test_config_deltas_applied_to_conversation(self):
         """Test that config deltas are applied to conversation."""
         from fluent_llm import Models, Providers
         
-        builder = llm.model(Models.GPT_4O_MINI).provider(Providers.OPENAI)
+        builder = llm.model(Models.GPT_5_MINI).provider(Providers.OPENAI)
         conversation = builder.prompt_conversation()
         
-        assert conversation._config.preferred_model == Models.GPT_4O_MINI
+        assert conversation._config.preferred_model == Models.GPT_5_MINI
         assert conversation._config.preferred_provider == Providers.OPENAI
 
     def test_tool_config_accumulation(self):
@@ -357,11 +357,11 @@ class TestCrossComponentInteractions:
         from fluent_llm.builder import LLMPromptBuilder
         from fluent_llm import Models, Providers
         
-        builder = LLMPromptBuilder().model(Models.GPT_4O_MINI).provider(Providers.OPENAI)
+        builder = LLMPromptBuilder().model(Models.GPT_5_MINI).provider(Providers.OPENAI)
         conversation = builder.prompt_conversation()
         
         assert len(conversation.messages) == 0
-        assert conversation._config.preferred_model == Models.GPT_4O_MINI
+        assert conversation._config.preferred_model == Models.GPT_5_MINI
         assert conversation._config.preferred_provider == Providers.OPENAI
 
 

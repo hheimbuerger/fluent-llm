@@ -17,9 +17,9 @@ from ...prompt import Prompt
 class GPTModel(str, Enum):
     """User-facing GPT model names (aliases)"""
     GPT_4O_MINI = "gpt-4o-mini"
-    GPT_4_1_MINI = "gpt-4.1-mini"
-    GPT_AUDIO = "gpt-4o-mini-audio"
-    GPT_IMAGE = "gpt-image-1"
+    GPT_5_MINI = "gpt-5-mini"
+    GPT_AUDIO_MINI = "gpt-audio-mini"
+    GPT_IMAGE_1_MINI = "gpt-image-1-mini"
 
 
 class OpenAIProvider(LLMProvider):
@@ -29,8 +29,8 @@ class OpenAIProvider(LLMProvider):
         return (
             LLMModel(
                 id=GPTModel.GPT_4O_MINI,
-                technical_name="gpt-4o-mini",
-                display_name="GPT-4o Mini",
+                technical_name="gpt-4o-mini-2024-07-18",
+                display_name="GPT-4o mini",
                 text_input=True,
                 image_input=True,
                 audio_input=False,
@@ -41,36 +41,36 @@ class OpenAIProvider(LLMProvider):
                 supports_tools=True,
                 price_per_million_text_tokens_input=Decimal("0.15"),
                 price_per_million_text_tokens_output=Decimal("0.60"),
-                price_per_million_image_tokens_input=Decimal("1"),
+                price_per_million_image_tokens_input=Decimal("1"),      # TODO: undocumented!
                 price_per_million_image_tokens_output=Decimal('NaN'),
                 price_per_million_audio_tokens_input=Decimal('NaN'),
                 price_per_million_audio_tokens_output=Decimal('NaN'),
                 additional_pricing={},
             ),
             LLMModel(
-                id=GPTModel.GPT_4_1_MINI,
-                technical_name="gpt-4.1-mini",
-                display_name="GPT-4.1 Mini",
+                id=GPTModel.GPT_5_MINI,
+                technical_name="gpt-5-mini-2025-08-07",
+                display_name="GPT-5 mini",
                 text_input=True,
                 image_input=True,
                 audio_input=False,
                 text_output=True,
-                image_output=True,
+                image_output=False,
                 audio_output=False,
                 structured_output=True,
                 supports_tools=True,
-                price_per_million_text_tokens_input=Decimal("0.15"),
-                price_per_million_text_tokens_output=Decimal("0.60"),
-                price_per_million_image_tokens_input=Decimal("1"),
+                price_per_million_text_tokens_input=Decimal("0.25"),
+                price_per_million_text_tokens_output=Decimal("2.00"),
+                price_per_million_image_tokens_input=Decimal("0.25"),     # TODO: undocumented!
                 price_per_million_image_tokens_output=Decimal('NaN'),
                 price_per_million_audio_tokens_input=Decimal('NaN'),
                 price_per_million_audio_tokens_output=Decimal('NaN'),
                 additional_pricing={},
             ),
             LLMModel(
-                id=GPTModel.GPT_AUDIO,
-                technical_name="gpt-4o-mini-audio-preview",
-                display_name="GPT-4o Mini Audio",
+                id=GPTModel.GPT_AUDIO_MINI,
+                technical_name="gpt-audio-mini-2025-12-15",
+                display_name="GPT Audio mini",
                 text_input=True,
                 image_input=False,
                 audio_input=True,
@@ -79,18 +79,18 @@ class OpenAIProvider(LLMProvider):
                 audio_output=True,
                 structured_output=False,
                 supports_tools=True,
-                price_per_million_text_tokens_input=Decimal("0.15"),
-                price_per_million_text_tokens_output=Decimal("0.60"),
+                price_per_million_text_tokens_input=Decimal("0.60"),
+                price_per_million_text_tokens_output=Decimal("2.40"),
                 price_per_million_image_tokens_input=Decimal('NaN'),
                 price_per_million_image_tokens_output=Decimal('NaN'),
-                price_per_million_audio_tokens_input=Decimal("10.00"),
-                price_per_million_audio_tokens_output=Decimal("20.00"),
+                price_per_million_audio_tokens_input=Decimal("10.00"),     # TODO: undocumented!
+                price_per_million_audio_tokens_output=Decimal("20.00"),    # TODO: undocumented!
                 additional_pricing={},
             ),
             LLMModel(
-                id=GPTModel.GPT_IMAGE,
-                technical_name="gpt-image-1",
-                display_name="GPT Image",
+                id=GPTModel.GPT_IMAGE_1_MINI,
+                technical_name="gpt-image-1-mini",
+                display_name="GPT Image 1 mini",
                 text_input=True,
                 image_input=True,
                 audio_input=False,
@@ -99,12 +99,12 @@ class OpenAIProvider(LLMProvider):
                 audio_output=False,
                 structured_output=False,
                 supports_tools=False,
-                price_per_million_text_tokens_input=Decimal("5.00"),  # FILL ME
-                price_per_million_text_tokens_output=Decimal('10.00'), # FIXME: actually unknown, not mentioned on https://platform.openai.com/docs/pricing#latest-models
-                price_per_million_image_tokens_input=Decimal('10.00'),    # Not available
-                price_per_million_image_tokens_output=Decimal('40.00'),   # Not available
-                price_per_million_audio_tokens_input=Decimal('NaN'), # Not available
-                price_per_million_audio_tokens_output=Decimal('NaN'),# Not available
+                price_per_million_text_tokens_input=Decimal("2.00"),
+                price_per_million_text_tokens_output=Decimal("NaN"),
+                price_per_million_image_tokens_input=Decimal("2.50"),
+                price_per_million_image_tokens_output=Decimal("8.00"),
+                price_per_million_audio_tokens_input=Decimal('NaN'),
+                price_per_million_audio_tokens_output=Decimal('NaN'),
                 additional_pricing={},
             ),
         )
@@ -175,7 +175,7 @@ class OpenAIProvider(LLMProvider):
             
             # Add tools if present
             if p.has_tools:
-                api_params["tools"] = self._convert_tools_to_api_format(p.tools)
+                api_params["tools"] = self._convert_tools_to_api_format(p.tools, api_type="chat")
             
             response = await client.chat.completions.create(**api_params)
 
@@ -189,7 +189,7 @@ class OpenAIProvider(LLMProvider):
             
             # Add tools if present (for responses API)
             if p.has_tools:
-                api_params["tools"] = self._convert_tools_to_api_format(p.tools)
+                api_params["tools"] = self._convert_tools_to_api_format(p.tools, api_type="responses")
             
             if p.structured_out:
                 # For structured output, ensure we get JSON
@@ -300,18 +300,36 @@ class OpenAIProvider(LLMProvider):
 
         raise NotImplementedError("The requested response type is not supported yet in call_llm_api.")
 
-    def _convert_tools_to_api_format(self, tools: list) -> list:
-        """Convert Tool objects to OpenAI API format."""
+    def _convert_tools_to_api_format(self, tools: list, api_type: str = "chat") -> list:
+        """Convert Tool objects to OpenAI API format.
+        
+        Args:
+            tools: List of Tool objects
+            api_type: Either "chat" for Chat Completions API or "responses" for Responses API
+        """
         api_tools = []
-        for tool in tools:
-            api_tools.append({
-                "type": "function",
-                "function": {
+        
+        if api_type == "responses":
+            # Responses API expects type + direct properties
+            for tool in tools:
+                api_tools.append({
+                    "type": "function",
                     "name": tool.name,
                     "description": tool.description,
                     "parameters": tool.schema
-                }
-            })
+                })
+        else:
+            # Chat Completions API format (nested under "function")
+            for tool in tools:
+                api_tools.append({
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.schema
+                    }
+                })
+        
         return api_tools
 
     def _handle_tool_calls_response(self, response, p: Prompt) -> dict:

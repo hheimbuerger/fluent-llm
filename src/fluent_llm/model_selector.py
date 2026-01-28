@@ -170,15 +170,16 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
         # Check for image output first
         if p.image_out:
             assert not p.audio_involved, "Audio input is not supported on image generating models."
-            model_id = GPTModel.GPT_IMAGE
+            model_id = GPTModel.GPT_IMAGE_1_MINI
 
         # Check for audio input or output
         elif p.audio_out or p.audio_involved:
             assert not p.image_involved and not p.image_out, "Image input/output is not supported on audio generating/processing models."
             assert not p.structured_out, "Structured output is not supported on audio generating/processing models."
-            model_id = GPTModel.GPT_AUDIO
+            model_id = GPTModel.GPT_AUDIO_MINI
 
         else:
+            # Default to GPT-4o mini for general purpose use
             model_id = GPTModel.GPT_4O_MINI
 
         provider = OpenAIProvider()

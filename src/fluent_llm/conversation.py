@@ -309,11 +309,19 @@ class LLMConversation:
                 
                 continue  # Continue conversation loop
             else:
-                # For non-text responses (IMAGE, AUDIO), yield the raw response
-                # These are handled specially by prompt_for_image() and prompt_for_audio()
+                # For non-text responses (IMAGE, AUDIO, structured output), yield the raw response
+                # These are handled specially by prompt_for_image(), prompt_for_audio(), and prompt_for_type()
                 from .messages import ResponseType
+                from pydantic import BaseModel
+                
                 if self._config.expect_type in (ResponseType.IMAGE, ResponseType.AUDIO):
                     # Don't wrap in TextMessage, just yield the raw response
+                    yield response
+                    return
+                
+                # Check if we're expecting structured output (Pydantic model)
+                if isinstance(self._config.expect_type, type) and issubclass(self._config.expect_type, BaseModel):
+                    # Don't wrap structured output, just yield it directly
                     yield response
                     return
                 

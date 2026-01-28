@@ -46,7 +46,7 @@ class TestBuilderImmutability:
     def test_model_returns_new_instance(self):
         """Test that model() returns a new builder instance."""
         builder1 = llm
-        builder2 = builder1.model(Models.GPT_4O_MINI)
+        builder2 = builder1.model(Models.GPT_5_MINI)
         
         assert builder1 is not builder2
         assert len(builder1._delta_config) == 0
@@ -93,16 +93,16 @@ class TestDeltaAccumulation:
     
     def test_config_deltas_accumulate(self):
         """Test that config deltas accumulate correctly."""
-        builder = llm.model(Models.GPT_4O_MINI).provider(Providers.OPENAI)
+        builder = llm.model(Models.GPT_5_MINI).provider(Providers.OPENAI)
         
-        assert builder._delta_config["preferred_model"] == Models.GPT_4O_MINI
+        assert builder._delta_config["preferred_model"] == Models.GPT_5_MINI
         assert builder._delta_config["preferred_provider"] == Providers.OPENAI
     
     def test_config_deltas_override(self):
         """Test that later config deltas override earlier ones."""
-        builder = llm.model(Models.GPT_4O_MINI).model(Models.GPT_4_1_MINI)
+        builder = llm.model(Models.GPT_5_MINI).model(Models.GPT_AUDIO_MINI)
         
-        assert builder._delta_config["preferred_model"] == Models.GPT_4_1_MINI
+        assert builder._delta_config["preferred_model"] == Models.GPT_AUDIO_MINI
     
     def test_whitespace_stripping(self):
         """Test that whitespace is stripped from messages."""
