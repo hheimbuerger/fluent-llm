@@ -173,6 +173,71 @@ class TestAsyncIteratorProtocol:
             pass
         
         assert len(messages) == 1
+    
+    @pytest.mark.asyncio
+    async def test_manual_anext_iteration(self):
+        """Test manual iteration using __anext__() directly."""
+        conv = LLMConversation()
+        
+        # Mock generator that yields multiple messages
+        async def mock_generator():
+            yield TextMessage("First", Role.ASSISTANT)
+            yield TextMessage("Second", Role.ASSISTANT)
+        
+        conv._create_generator = mock_generator
+        
+        # Manual iteration using __anext__()
+        messages = []
+        try:
+            while True:
+                message = await conv.__anext__()
+                messages.append(message)
+        except StopAsyncIteration:
+            pass
+        
+        assert len(messages) == 2
+        assert messages[0].text == "First"
+        assert messages[1].text == "Second"
+    
+    @pytest.mark.asyncio
+    async def test_continuation_after_async_iteration(self):
+        """Test that continuation builder is available after async iteration completes."""
+        from fluent_llm.builder import LLMPromptBuilder
+        
+        conv = LLMConversation()
+        
+        async def mock_generator():
+            yield TextMessage("Response", Role.ASSISTANT)
+        
+        conv._create_generator = mock_generator
+        
+        # Iterate through conversation
+        async for _ in conv:
+            pass
+        
+        # Continuation should be available after iteration
+        continuation = conv.continuation
+        assert isinstance(continuation, LLMPromptBuilder)
+        assert continuation._conversation is conv
+    
+    @pytest.mark.asyncio
+    async def test_multiple_messages_in_sequence(self):
+        """Test async iteration with multiple messages in sequence."""
+        conv = LLMConversation()
+        
+        async def mock_generator():
+            yield TextMessage("Message 1", Role.ASSISTANT)
+            yield TextMessage("Message 2", Role.ASSISTANT)
+            yield TextMessage("Message 3", Role.ASSISTANT)
+        
+        conv._create_generator = mock_generator
+        
+        messages = []
+        async for message in conv:
+            messages.append(message)
+        
+        assert len(messages) == 3
+        assert all(isinstance(msg, TextMessage) for msg in messages)
 
 
 class TestToolExecution:
@@ -221,6 +286,45 @@ class TestToolExecution:
         assert result is None
         assert isinstance(error, ValueError)
         assert "not found" in str(error)
+    
+    @pytest.mark.asyncio
+    async def test_tool_error_propagates_through_async_iteration(self):
+        """Test that tool errors are properly captured during async iteration."""
+        from fluent_llm.tools import Tool
+        from fluent_llm.messages import ToolCallMessage
+        
+        def failing_tool(x: int) -> int:
+            """Failing tool."""
+            raise ValueError("Tool execution failed")
+        
+        tool = Tool.from_function(failing_tool)
+        config = ConversationConfig(tools=[tool])
+        conv = LLMConversation(config=config)
+        
+        # Mock generator that yields a tool call message with error
+        async def mock_generator():
+            # Simulate tool call with error
+            result, error = conv._execute_tool_call("failing_tool", {"x": 5})
+            yield ToolCallMessage(
+                message="Calling failing tool",
+                tool_name="failing_tool",
+                tool_call_id="test_call_123",
+                arguments={"x": 5},
+                result=result,
+                error=error
+            )
+        
+        conv._create_generator = mock_generator
+        
+        messages = []
+        async for message in conv:
+            messages.append(message)
+        
+        assert len(messages) == 1
+        assert isinstance(messages[0], ToolCallMessage)
+        assert messages[0].error is not None
+        assert isinstance(messages[0].error, ValueError)
+        assert "Tool execution failed" in str(messages[0].error)
 
 
 class TestLoadConversation:
