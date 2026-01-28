@@ -54,7 +54,7 @@ async def test_image_in():
     response = await llm\
         .agent("You are an art evaluator.")\
         .context("You received this painting from your client.")\
-        .image("tests/painting.png")\
+        .image("tests/resources/painting.png")\
         .request("Please evaluate this painting and state your opinion whether it's museum-worthy.")\
         .prompt()
     assert isinstance(response, str)
@@ -72,7 +72,7 @@ async def test_image_in_structured_out():
     response = await llm \
         .agent("You are an art evaluator.") \
         .context("You received this painting and were tasked to evaluate whether it's museum-worthy.") \
-        .image("tests/painting.png") \
+        .image("tests/resources/painting.png") \
         .prompt_for_type(PaintingEvaluation)
     assert isinstance(response, PaintingEvaluation)
     assert len(response.reason) > 0
@@ -116,7 +116,7 @@ async def test_audio_in():
     """Live test: text generation with the fluent interface (real API)."""
     response = await llm\
         .agent("You are a biologist.")\
-        .audio("tests/maybe_cat.mp3")\
+        .audio("tests/resources/maybe_cat.mp3")\
         .request("What animal is this?")\
         .prompt()
     assert isinstance(response, str)
@@ -161,7 +161,7 @@ async def test_usage_stats():
     # --- Case 2: image in -> text out
     img_to_text = await llm\
         .context("You received this painting from your client.")\
-        .image("tests/painting.png")\
+        .image("tests/resources/painting.png")\
         .request("Please describe this painting briefly.")\
         .prompt()
     assert isinstance(img_to_text, str)

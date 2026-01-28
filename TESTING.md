@@ -1,97 +1,124 @@
 # Testing Guide
 
+## Test Organization
+
+```
+tests/
+├── unit/              # Unit tests (individual components, mocked)
+├── integration/       # Integration tests (component interactions)
+├── live/              # Live API tests (real API calls, require keys)
+├── doctests/          # Doctest files (integration-level)
+└── resources/         # Test assets (images, audio, etc.)
+```
+
 ## Running Tests
 
 ### Quick Start
 
 ```bash
-# Run all non-live tests (recommended for development)
-pytest tests/ -m "not live"
+# Run all non-live tests (default - just run pytest!)
+pytest
 
 # Run all tests including live tests
-pytest tests/
+pytest -m ""
 
 # Run only live tests
-pytest tests/ -m live
+pytest -m live
+
+# Run specific category
+pytest tests/unit/
+pytest tests/integration/
+pytest tests/live/ -m live
+```
+
+### Doctests
+
+Doctests are automatically discovered and run:
+
+```bash
+# Run all tests (includes doctests)
+pytest
+
+# Run only doctests
+pytest tests/doctests/
+
+# Run integration tests with doctests
+pytest tests/integration/ tests/doctests/
 ```
 
 ### Non-Live Tests (Default)
 
-These tests use mocks and don't make real API calls:
+Just run `pytest` - it automatically excludes live tests:
 
 ```bash
-pytest tests/ -m "not live"
+pytest
 ```
 
 - ✅ Fast (no network calls)
 - ✅ No API keys needed
 - ✅ Safe for CI/CD
 - ✅ Safe for parallel execution
+- ✅ Includes doctests
 
 ### Live Tests
 
-These tests make real API calls and require valid API keys:
+Override the default to run live tests:
 
 ```bash
 # Set API keys first
 export OPENAI_API_KEY="sk-..."
 export ANTHROPIC_API_KEY="sk-..."
 
-# Run live tests
-pytest tests/ -m live
+# Run only live tests
+pytest -m live
+
+# Run ALL tests (non-live + live)
+pytest -m ""
 ```
 
 - ⚠️ Requires valid API keys
 - ⚠️ Makes real API calls (costs money)
 - ⚠️ Slower (network latency)
 
-## Test Organization
-
-### By Type
-
-- **Unit tests**: Test individual components in isolation
-  - `test_builder.py`, `test_conversation.py`, `test_message_list.py`
-  
-- **Integration tests**: Test component interactions
-  - `test_integration.py`, `test_core_architecture.py`
-  
-- **Live API tests**: Test with real API calls
-  - `test_live_api.py`, `test_live_api_openai.py`, `test_live_api_anthropic.py`
-
-### By Marker
-
-Tests are marked with pytest markers:
-
-- `@pytest.mark.live` - Tests that make real API calls
-- `@pytest.mark.unit` - Unit tests (optional, for filtering)
-- `@pytest.mark.integration` - Integration tests (optional, for filtering)
-
 ## Running Specific Tests
 
 ```bash
-# Run a specific test file
-pytest tests/test_builder.py
+# Specific test file
+pytest tests/unit/test_builder.py
 
-# Run a specific test class
-pytest tests/test_builder.py::TestBuilderImmutability
+# Specific test class
+pytest tests/unit/test_builder.py::TestBuilderImmutability
 
-# Run a specific test function
-pytest tests/test_builder.py::TestBuilderImmutability::test_agent_returns_new_instance
+# Specific test function
+pytest tests/unit/test_builder.py::TestBuilderImmutability::test_agent_returns_new_instance
 
-# Run with verbose output
+# Verbose output
 pytest tests/ -v
 
-# Run in parallel (requires pytest-xdist)
+# Parallel execution (requires pytest-xdist)
 pytest tests/ -m "not live" -n auto
 ```
 
+## Test Markers
+
+Tests use pytest markers for filtering:
+
+- `@pytest.mark.live` - Tests that make real API calls
+- `@pytest.mark.integration` - Integration tests (optional)
+- `@pytest.mark.unit` - Unit tests (optional)
+
 ## Configuration
 
-Test configuration is in `pyproject.toml`:
+Test configuration in `pyproject.toml`:
 
 ```toml
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = [
+    "tests/unit",
+    "tests/integration",
+    "tests/live",
+    "tests/doctests"
+]
 asyncio_mode = "auto"
 markers = [
     "live: marks tests that make real API calls",
@@ -120,35 +147,51 @@ set ANTHROPIC_API_KEY=sk-...
 
 ### Using .env File
 
-Create a `.env` file in the project root:
+Create `.env` in project root:
 
 ```
 OPENAI_API_KEY=sk-...
 ANTHROPIC_API_KEY=sk-...
 ```
 
-The tests will automatically load these if the file exists.
-
 ## Continuous Integration
 
-For CI/CD pipelines, run only non-live tests:
+For CI/CD, just run pytest (non-live tests are the default):
 
 ```bash
-pytest tests/ -m "not live" --tb=short
+pytest --tb=short
 ```
 
 This ensures:
-- Fast test execution
+- Fast execution
 - No API costs
-- No API key management in CI
-- Reliable, deterministic results
+- No API key management
+- Deterministic results
 
 ## Troubleshooting
 
+### Tests fail with "No API key found"
+
+You're running live tests without API keys. Either:
+- Set the required API keys (see above)
+- Run only non-live tests: `pytest` (this is the default)
+
+### Tests fail in parallel
+
+Non-live tests support parallel execution. If you see failures:
+- Try without parallel: `pytest`
+- Check if you accidentally ran live tests in parallel
+
 ### Import errors
 
-Make sure you've installed the package in development mode:
+Install the package in development mode:
 
 ```bash
 uv sync --dev
+```
+
+Or with pip:
+
+```bash
+pip install -e .
 ```

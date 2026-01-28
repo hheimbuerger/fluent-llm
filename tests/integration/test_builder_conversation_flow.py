@@ -1,7 +1,8 @@
 """Integration tests for complete conversation flows."""
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from fluent_llm import llm, MessageList, LLMConversation
+from fluent_llm import llm, MessageList
+from fluent_llm.conversation import LLMConversation
 from fluent_llm.messages import TextMessage, AgentMessage, ToolCallMessage, Role
 from fluent_llm.tools import Tool
 

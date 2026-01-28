@@ -42,14 +42,25 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 # Test discovery
-testpaths = ["tests"]
+testpaths = [
+    "tests/unit",
+    "tests/integration", 
+    "tests/live",
+    "tests/doctests"
+]
+
 # Async test support
 asyncio_mode = "auto"
+
+# Doctest support
+doctest_optionflags = ["ELLIPSIS", "NORMALIZE_WHITESPACE"]
+
 # Custom markers for test categorization
 markers = [
     "live: marks tests that make real API calls (deselect with '-m \"not live\"')",
     "unit: marks unit tests (select with '-m unit')",
     "integration: marks integration tests (select with '-m integration')",
 ]
+
 # Default options
-addopts = "-v"
+addopts = "-v --doctest-glob=*.md -m 'not live'"

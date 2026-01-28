@@ -28,7 +28,7 @@ async def test_image_in(anthropic_llm):
     response = await anthropic_llm\
         .agent("You are an art evaluator.")\
         .context("You received this painting from your client.")\
-        .image("tests/painting.png")\
+        .image("tests/resources/painting.png")\
         .request("Please evaluate this painting and state your opinion whether it's museum-worthy.")\
         .prompt()
     assert isinstance(response, str)
@@ -54,7 +54,7 @@ async def test_usage_stats_live(anthropic_llm):
     # # --- Case 2: image in -> text out
     # img_to_text = await anthropic_llm\
     #     .context("You received this painting from your client.")\
-    #     .image("tests/painting.png")\
+    #     .image("tests/resources/painting.png")\
     #     .request("Please describe this painting briefly.")\
     #     .prompt()
     # assert isinstance(img_to_text, str)

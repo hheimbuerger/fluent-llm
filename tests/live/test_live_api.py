@@ -5,7 +5,8 @@ They are skipped if the required environment variables are not set.
 """
 import pytest
 import os
-from fluent_llm import llm, MessageList, LLMConversation
+from fluent_llm import llm, MessageList
+from fluent_llm.conversation import LLMConversation
 from fluent_llm.builder import LLMPromptBuilder
 from fluent_llm.messages import TextMessage, AgentMessage, ToolCallMessage, Role
 
