@@ -4,10 +4,14 @@ from importlib import metadata
 
 from .builder import llm
 from .conversation import MessageList
+from .models import Models, ClaudeModel, GPTModel
+from .providers import Providers
 
 __all__ = [
     "llm",          # Primary interface - the main builder instance
     "MessageList",  # For conversation serialization/deserialization
+    "Models",       # Unified model registry for autocomplete
+    "Providers",    # Unified provider registry for autocomplete
 ]
 
 # All exceptions should be imported from fluent_llm.exceptions.

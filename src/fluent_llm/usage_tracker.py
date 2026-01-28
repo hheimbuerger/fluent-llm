@@ -130,7 +130,10 @@ class UsageTracker:
         # Calculate and cache the cost
         cost_breakdown = {}
         token_type_mapping = self._last_call.provider.get_token_type_to_price_mapping()
-        llm_model = self._last_call.provider.get_model_by_name(self._last_call.model)
+        llm_model = self._last_call.provider.get_model_by_technical_name(self._last_call.model)
+        
+        if not llm_model:
+            raise UsageTrackingError(f"Model '{self._last_call.model}' not found in provider")
 
         # Process each usage descriptor in the flattened dictionary
         for usage_descriptor, count in self._last_call.usage_dict.items():
@@ -185,9 +188,13 @@ class UsageTracker:
             raise UsageTrackingError("No API calls tracked yet.")
 
         cost_info = self.cost
+        
+        # Get the model by technical name and display the user-friendly name
+        model = self._last_call.provider.get_model_by_technical_name(self._last_call.model)
+        display_name = model.display_name if model else self._last_call.model
 
         result.write("=== Last API Call Usage ===\n")
-        result.write(f"Model: {self._last_call.model}\n")
+        result.write(f"Model: {display_name}\n")
 
         result.write("\n💰 Cost Breakdown:\n")
         for usage_descriptor, details in cost_info.breakdown.items():

@@ -1,5 +1,7 @@
-from typing import Tuple, Any
+from typing import Tuple, Any, Dict
 from decimal import Decimal
+from enum import Enum
+from functools import cached_property
 import anthropic
 
 from ..provider import LLMProvider, LLMModel
@@ -8,6 +10,14 @@ from ...conversation import MessageList
 from ...exceptions import *
 from ...usage_tracker import tracker
 from ...prompt import Prompt
+
+
+class ClaudeModel(str, Enum):
+    """User-facing Claude model names (aliases)"""
+    HAIKU_3 = "claude-3-haiku"
+    HAIKU_3_5 = "claude-3.5-haiku"
+    SONNET_4 = "claude-4-sonnet"
+    SONNET_4_5 = "claude-4.5-sonnet"
 
 
 class AnthropicProvider(LLMProvider):
@@ -26,27 +36,33 @@ class AnthropicProvider(LLMProvider):
             'output_tokens': 'price_per_million_text_tokens_output',
         }
 
-    def get_models(self) -> Tuple[LLMModel]:
+    @cached_property
+    def models(self) -> Tuple[LLMModel]:
+        """Get all available models."""
         return (
             LLMModel(
-                name="claude-3-5-sonnet-20241022",
+                id=ClaudeModel.HAIKU_3,
+                technical_name="claude-3-haiku-20240307",
+                display_name="Claude 3 Haiku",
                 text_input=True,
                 text_output=True,
-                image_input=True,
+                image_input=False,
                 image_output=False,
                 audio_input=False,
                 audio_output=False,
                 structured_output=False,
-                price_per_million_text_tokens_input=Decimal("3.00"),
-                price_per_million_text_tokens_output=Decimal("15.00"),
-                price_per_million_image_tokens_input=Decimal('NaN'),    # Not available
-                price_per_million_image_tokens_output=Decimal('NaN'),   # Not available
-                price_per_million_audio_tokens_input=Decimal('NaN'), # Not available
-                price_per_million_audio_tokens_output=Decimal('NaN'),# Not available
+                price_per_million_text_tokens_input=Decimal("0.15"),
+                price_per_million_text_tokens_output=Decimal("1.25"),
+                price_per_million_image_tokens_input=Decimal('NaN'),
+                price_per_million_image_tokens_output=Decimal('NaN'),
+                price_per_million_audio_tokens_input=Decimal('NaN'),
+                price_per_million_audio_tokens_output=Decimal('NaN'),
                 additional_pricing={},
             ),
             LLMModel(
-                name="claude-3-5-haiku-20241022",
+                id=ClaudeModel.HAIKU_3_5,
+                technical_name="claude-3-5-haiku-20241022",
+                display_name="Claude 3.5 Haiku",
                 text_input=True,
                 text_output=True,
                 image_input=False,
@@ -56,14 +72,16 @@ class AnthropicProvider(LLMProvider):
                 structured_output=False,
                 price_per_million_text_tokens_input=Decimal("1.00"),
                 price_per_million_text_tokens_output=Decimal("5.00"),
-                price_per_million_image_tokens_input=Decimal('NaN'),    # Not available
-                price_per_million_image_tokens_output=Decimal('NaN'),   # Not available
-                price_per_million_audio_tokens_input=Decimal('NaN'), # Not available
-                price_per_million_audio_tokens_output=Decimal('NaN'),# Not available
+                price_per_million_image_tokens_input=Decimal('NaN'),
+                price_per_million_image_tokens_output=Decimal('NaN'),
+                price_per_million_audio_tokens_input=Decimal('NaN'),
+                price_per_million_audio_tokens_output=Decimal('NaN'),
                 additional_pricing={},
             ),
             LLMModel(
-                name="claude-sonnet-4-20250514",
+                id=ClaudeModel.SONNET_4,
+                technical_name="claude-sonnet-4-20250514",
+                display_name="Claude 4 Sonnet",
                 text_input=True,
                 text_output=True,
                 image_input=True,
@@ -73,14 +91,16 @@ class AnthropicProvider(LLMProvider):
                 structured_output=True,
                 price_per_million_text_tokens_input=Decimal("3.00"),
                 price_per_million_text_tokens_output=Decimal("15.00"),
-                price_per_million_image_tokens_input=Decimal('NaN'),    # Not available
-                price_per_million_image_tokens_output=Decimal('NaN'),   # Not available
-                price_per_million_audio_tokens_input=Decimal('NaN'), # Not available
-                price_per_million_audio_tokens_output=Decimal('NaN'),# Not available
+                price_per_million_image_tokens_input=Decimal('NaN'),
+                price_per_million_image_tokens_output=Decimal('NaN'),
+                price_per_million_audio_tokens_input=Decimal('NaN'),
+                price_per_million_audio_tokens_output=Decimal('NaN'),
                 additional_pricing={},
             ),
             LLMModel(
-                name="claude-sonnet-4-5-20250929",
+                id=ClaudeModel.SONNET_4_5,
+                technical_name="claude-sonnet-4-5-20250929",
+                display_name="Claude 4.5 Sonnet",
                 text_input=True,
                 text_output=True,
                 image_input=True,
@@ -90,20 +110,20 @@ class AnthropicProvider(LLMProvider):
                 structured_output=True,
                 price_per_million_text_tokens_input=Decimal("3.00"),
                 price_per_million_text_tokens_output=Decimal("15.00"),
-                price_per_million_image_tokens_input=Decimal('NaN'),    # Not available
-                price_per_million_image_tokens_output=Decimal('NaN'),   # Not available
-                price_per_million_audio_tokens_input=Decimal('NaN'), # Not available
-                price_per_million_audio_tokens_output=Decimal('NaN'),# Not available
+                price_per_million_image_tokens_input=Decimal('NaN'),
+                price_per_million_image_tokens_output=Decimal('NaN'),
+                price_per_million_audio_tokens_input=Decimal('NaN'),
+                price_per_million_audio_tokens_output=Decimal('NaN'),
                 additional_pricing={},
             ),
         )
 
-    async def prompt_via_api(self, model: str, p: Prompt, conversation_state=None, **kwargs: Any) -> Any:
+    async def prompt_via_api(self, model: LLMModel, p: Prompt, conversation_state=None, **kwargs: Any) -> Any:
         client = anthropic.AsyncAnthropic()
 
         # Prepare the API call parameters
         api_params = {
-            "model": model,
+            "model": model.technical_name,  # Use technical name for API
             "max_tokens": 4096,  # Safe limit for all Claude models
             "temperature": 1,
             "system": p.messages.merge_all_agent(),
@@ -116,7 +136,7 @@ class AnthropicProvider(LLMProvider):
 
         try:
             response = await client.messages.create(**api_params)
-            tracker.track_usage(self, model, response.usage)
+            tracker.track_usage(self, model.technical_name, response.usage)
         except anthropic.APIError as e:
             if "tool" in str(e).lower():
                 raise RuntimeError(f"Tool calling API error: {str(e)}") from e

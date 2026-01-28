@@ -1,12 +1,15 @@
 from abc import ABC, abstractmethod
-from typing import Optional, NamedTuple, Tuple, Any
+from typing import Optional, NamedTuple, Tuple, Any, Dict
+from enum import Enum
 import re
 from decimal import Decimal
 from ..prompt import Prompt
 
 
 class LLMModel(NamedTuple):
-    name: str
+    id: Enum  # Primary key - the enum reference (e.g., ClaudeModel.HAIKU_3_5)
+    technical_name: str  # Technical model name used in API calls (e.g., "claude-3-5-haiku-20241022")
+    display_name: str  # Human-readable name for UI (e.g., "Claude 3.5 Haiku")
     text_input: bool
     image_input: bool
     audio_input: bool
@@ -27,20 +30,27 @@ class LLMProvider(ABC):
     def __init__(self):
         pass
 
+    @property
     @abstractmethod
-    def get_models(self) -> Tuple[LLMModel]:
+    def models(self) -> Tuple[LLMModel]:
         """Get all available models."""
 
     @abstractmethod
     async def prompt_via_api(
         self,
-        model: str,
+        model: LLMModel,
         p: Prompt,
         conversation_state=None,
         **kwargs: Any
     ) -> Any:
         """Make an async call to the provider's API with the given prompt and return the response.
-        The model is always inferred from the input and expected output."""
+        
+        Args:
+            model: The LLMModel to use for the API call
+            p: Prompt containing messages and configuration
+            conversation_state: Optional conversation state
+            **kwargs: Additional provider-specific arguments
+        """
     
     @abstractmethod
     def get_token_type_to_price_mapping(self) -> dict:
@@ -53,68 +63,82 @@ class LLMProvider(ABC):
             Dictionary mapping token type names to pricing field base names.
             The base names will have '_input' or '_output' appended automatically.
         """
+    
+    def get_model_by_id(self, model_id: Enum) -> Optional[LLMModel]:
+        """Get model by its enum ID.
+        
+        Args:
+            model_id: The enum ID (e.g., ClaudeModel.HAIKU_3_5)
+        
+        Returns:
+            The matching LLMModel or None if not found.
+        """
+        for model in self.models:
+            if model.id == model_id:
+                return model
+        return None
+    
+    def get_model_by_technical_name(self, technical_name: str) -> Optional[LLMModel]:
+        """Get model by its technical name (from API response).
+        
+        Args:
+            technical_name: The technical model name (e.g., "claude-3-5-haiku-20241022")
+        
+        Returns:
+            The matching LLMModel or None if not found.
+        """
+        for model in self.models:
+            if model.technical_name == technical_name:
+                return model
+        return None
+    
+    def get_model_by_user_string(self, user_string: str) -> Optional[LLMModel]:
+        """Get model by user-provided string (enum value or technical name).
+        
+        Args:
+            user_string: User-provided string (e.g., "claude-3.5-haiku" or technical name)
+        
+        Returns:
+            The matching LLMModel or None if not found.
+        """
+        # Try matching against enum values first
+        for model in self.models:
+            if model.id.value == user_string:
+                return model
+        
+        # Fall back to technical name
+        return self.get_model_by_technical_name(user_string)
 
     def check_capabilities(
             self,
-            model_name: str,
+            model: LLMModel,
             p: Prompt,
         ) -> None:
         """
         Validate that the selected model has all required capabilities for the current request.
 
         Args:
-            model_name: Name of the model to validate
+            model: The LLMModel to validate
             p: Prompt containing the conversation history and expected response type
 
         Raises:
             ValueError: If the model doesn't support required capabilities
         """
-        model = self.get_model_by_name(model_name)
-        if model is None:
-            raise ValueError(f"Model {model_name} not found")
-
         # Validate model capabilities
         if p.text_in and not model.text_input:
-            raise ValueError(f"Model {model_name} does not support text input")
+            raise ValueError(f"Model {model.display_name} does not support text input")
 
         if p.text_out and not model.text_output:
-            raise ValueError(f"Model {model_name} does not support text output")
+            raise ValueError(f"Model {model.display_name} does not support text output")
 
         if p.audio_in and not model.audio_input:
-            raise ValueError(f"Model {model_name} does not support audio input")
+            raise ValueError(f"Model {model.display_name} does not support audio input")
 
         if p.audio_out and not model.audio_output:
-            raise ValueError(f"Model {model_name} does not support audio output")
+            raise ValueError(f"Model {model.display_name} does not support audio output")
 
         if p.image_in and not model.image_input:
-            raise ValueError(f"Model {model_name} does not support image input")
+            raise ValueError(f"Model {model.display_name} does not support image input")
 
         if p.image_out and not model.image_output:
-            raise ValueError(f"Model {model_name} does not support image output")
-
-    def normalize_model_name(self, model_name: str) -> str:
-        """Normalize a model name by stripping any trailing ISO 8601 date.
-
-        Example:
-            "gpt-4o-2024-07-18" -> "gpt-4o"
-            "gpt-4o" -> "gpt-4o"
-        """
-        # Match a dash followed by 4 digits, dash, 2 digits, dash, 2 digits at end of string
-        return re.sub(r'-\d{4}-\d{2}-\d{2}$', '', model_name)
-
-    def get_model_by_name(self, model_name: str) -> Optional[LLMModel]:
-        """Get model by name, handling versioned model names.
-
-        Args:
-            model_name: The model name to look up, which may include a version date suffix.
-
-        Returns:
-            The matching OpenAIModel or None if not found.
-        """
-        # Normalize the name by removing version date
-        normalized_name = self.normalize_model_name(model_name)
-        for model in self.get_models():
-            if model.name == normalized_name:
-                return model
-
-        return None
+            raise ValueError(f"Model {model.display_name} does not support image output")

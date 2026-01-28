@@ -317,6 +317,7 @@ class TestLoadConversation:
     def test_load_with_builder_config(self):
         """Test that loaded conversation can be configured with builder methods."""
         from fluent_llm.builder import llm
+        from fluent_llm import Models, Providers
         
         data = {
             "messages": [
@@ -325,11 +326,11 @@ class TestLoadConversation:
             "version": "1.0"
         }
         
-        conversation = llm.provider("anthropic").model("claude-3-sonnet").load_conversation(data)
+        conversation = llm.provider(Providers.ANTHROPIC).model(Models.SONNET_4).load_conversation(data)
         
         assert len(conversation.messages) == 1
-        assert conversation._config.preferred_provider == "anthropic"
-        assert conversation._config.preferred_model == "claude-3-sonnet"
+        assert conversation._config.preferred_provider == Providers.ANTHROPIC
+        assert conversation._config.preferred_model == Models.SONNET_4
 
 
 class TestSaveConversation:

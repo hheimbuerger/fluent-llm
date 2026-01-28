@@ -6,13 +6,13 @@ Run with: pytest tests/live/test_live_api.py -m live
 import pytest
 from PIL.Image import Image
 from pydantic import BaseModel
-from fluent_llm import llm, MessageList
+from fluent_llm import llm, MessageList, Providers, Models
 from fluent_llm.conversation import LLMConversation
 from fluent_llm.messages import TextMessage, AgentMessage, ToolCallMessage, Role
 
 
 # Provider fixture with parametrization
-@pytest.fixture(params=['openai', 'anthropic'])
+@pytest.fixture(params=[Providers.OPENAI, Providers.ANTHROPIC])
 def provider(request):
     """Provider fixture that runs tests with both OpenAI and Anthropic."""
     return llm.provider(request.param)
@@ -21,7 +21,7 @@ def provider(request):
 @pytest.fixture
 def openai_only():
     """OpenAI-only provider fixture for provider-specific tests."""
-    return llm.provider('openai')
+    return llm.provider(Providers.OPENAI)
 
 
 # Tests that run on both providers

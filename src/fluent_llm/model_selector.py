@@ -5,10 +5,12 @@ This module provides an interface and implementations for model selection strate
 used in the LLM prompt building process.
 """
 from abc import ABC, abstractmethod
-from typing import Callable, Tuple
+from typing import Tuple
 from .prompt import Prompt
-from .providers.openai.gpt import OpenAIProvider
-from .providers.anthropic.claude import AnthropicProvider
+from .providers.provider import LLMModel, LLMProvider
+from .providers.registry import ProviderRegistry
+from .providers.openai.gpt import OpenAIProvider, GPTModel
+from .providers.anthropic.claude import AnthropicProvider, ClaudeModel
 
 
 class UnresolvableModelError(Exception):
@@ -27,7 +29,7 @@ class ModelSelectionStrategy(ABC):
     def select_model(
         self,
         p: Prompt,
-    ) -> Tuple[Callable, str]:
+    ) -> Tuple[LLMProvider, LLMModel]:
         """
         Select an appropriate model based on the input messages and expected output type.
 
@@ -35,7 +37,7 @@ class ModelSelectionStrategy(ABC):
             p: Prompt object containing messages, expected type, and optional provider/model hints.
 
         Returns:
-            The name of the selected model.
+            A tuple of (provider_instance, LLMModel)
         """
         raise NotImplementedError("Subclasses must implement select_model")
 
@@ -53,7 +55,7 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
     def select_model(
         self,
         p: Prompt,
-    ) -> Tuple[Callable, str]:
+    ) -> Tuple[LLMProvider, LLMModel]:
         """
         Select the appropriate model based on message content and expected response type.
 
@@ -71,32 +73,31 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
                and optional provider/model preferences
 
         Returns:
-            A tuple of (provider_instance, model_name)
+            A tuple of (provider_instance, LLMModel)
 
         Raises:
             UnresolvableModelError: If the preferred provider/model cannot fulfill the request
         """
-        # Get available providers
+        # Get available providers from registry
         providers = {
-            'openai': OpenAIProvider(),
-            'anthropic': AnthropicProvider()
+            'openai': ProviderRegistry.create('openai'),
+            'anthropic': ProviderRegistry.create('anthropic')
         }
 
         # Determine required capabilities using Prompt helpers (use directly below)
 
         # If specific model is requested, validate it
         if p.preferred_model:
-            # Find which provider has this model
+            # Find which provider has this model (by technical name or enum value)
             selected_provider = None
             selected_model = None
 
             for provider_name, provider_instance in providers.items():
-                for model in provider_instance.get_models():
-                    if model.name == p.preferred_model:
-                        selected_provider = provider_instance
-                        selected_model = model
-                        break
-                if selected_provider:
+                # Try to find by user string (handles both enum values and technical names)
+                model = provider_instance.get_model_by_user_string(p.preferred_model)
+                if model:
+                    selected_provider = provider_instance
+                    selected_model = model
                     break
 
             if not selected_provider:
@@ -104,17 +105,17 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
 
             # Validate capabilities
             if p.image_involved and not selected_model.image_input:
-                raise UnresolvableModelError(f"Model '{p.preferred_model}' does not support image input")
+                raise UnresolvableModelError(f"Model '{selected_model.display_name}' does not support image input")
             if p.audio_involved and not selected_model.audio_input:
-                raise UnresolvableModelError(f"Model '{p.preferred_model}' does not support audio input")
+                raise UnresolvableModelError(f"Model '{selected_model.display_name}' does not support audio input")
             if p.image_out and not selected_model.image_output:
-                raise UnresolvableModelError(f"Model '{p.preferred_model}' does not support image output")
+                raise UnresolvableModelError(f"Model '{selected_model.display_name}' does not support image output")
             if p.audio_out and not selected_model.audio_output:
-                raise UnresolvableModelError(f"Model '{p.preferred_model}' does not support audio output")
+                raise UnresolvableModelError(f"Model '{selected_model.display_name}' does not support audio output")
             if p.text_out and not selected_model.text_output:
-                raise UnresolvableModelError(f"Model '{p.preferred_model}' does not support text output")
+                raise UnresolvableModelError(f"Model '{selected_model.display_name}' does not support text output")
 
-            return selected_provider, p.preferred_model
+            return selected_provider, selected_model
 
         # If specific provider is requested, find best model from that provider
         if p.preferred_provider:
@@ -122,7 +123,7 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
                 raise UnresolvableModelError(f"Provider '{p.preferred_provider}' not supported. Available: {list(providers.keys())}")
 
             provider_instance = providers[p.preferred_provider]
-            available_models = provider_instance.get_models()
+            available_models = provider_instance.models
 
             # Find a suitable model from the preferred provider
             suitable_models = []
@@ -148,7 +149,7 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
 
             # Select the first suitable model (could be enhanced with better selection logic)
             selected_model = suitable_models[0]
-            return provider_instance, selected_model.name
+            return provider_instance, selected_model
 
         # === from here on actual autoselection algorithm, given no hints ===
 
@@ -159,25 +160,27 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
             
             # Select appropriate Anthropic model based on capabilities
             if p.image_involved:
-                model = "claude-3-5-sonnet-20241022"  # Supports vision
+                model_id = ClaudeModel.SONNET_4
             else:
-                model = "claude-3-5-haiku-20241022"  # Faster for text-only
+                model_id = ClaudeModel.HAIKU_3_5
             
+            model = provider.get_model_by_id(model_id)
             return provider, model
 
         # Check for image output first
         if p.image_out:
             assert not p.audio_involved, "Audio input is not supported on image generating models."
-            model = "gpt-image-1"
+            model_id = GPTModel.GPT_IMAGE
 
         # Check for audio input or output
         elif p.audio_out or p.audio_involved:
             assert not p.image_involved and not p.image_out, "Image input/output is not supported on audio generating/processing models."
             assert not p.structured_out, "Structured output is not supported on audio generating/processing models."
-            model = "gpt-4o-mini-audio-preview"
+            model_id = GPTModel.GPT_AUDIO
 
         else:
-            model = "gpt-4o-mini"
+            model_id = GPTModel.GPT_4O_MINI
 
         provider = OpenAIProvider()
+        model = provider.get_model_by_id(model_id)
         return provider, model

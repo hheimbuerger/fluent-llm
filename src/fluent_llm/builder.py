@@ -8,6 +8,7 @@ from __future__ import annotations
 import pathlib
 import json
 from typing import Any, Sequence, Type, IO
+from enum import Enum
 import inspect
 from .utils import asyncify
 
@@ -124,27 +125,35 @@ class LLMPromptBuilder:
         """Attach an image file to the request (basic vision support)."""
         return self.image(path)
 
-    def provider(self, provider_name: str) -> LLMPromptBuilder:
+    def provider(self, provider: Enum) -> LLMPromptBuilder:
         """Specify a preferred provider for this request.
         
         Args:
-            provider_name: Name of the provider (e.g., 'openai', 'anthropic')
+            provider: Provider enum (e.g., Providers.ANTHROPIC, Providers.OPENAI)
             
         Returns:
             A new LLMPromptBuilder instance with the provider preference set
+            
+        Example:
+            from fluent_llm import llm, Providers
+            llm.provider(Providers.ANTHROPIC).prompt()
         """
-        return self._copy_with_delta_config(preferred_provider=provider_name)
+        return self._copy_with_delta_config(preferred_provider=provider.value)
 
-    def model(self, model_name: str) -> LLMPromptBuilder:
+    def model(self, model: Enum) -> LLMPromptBuilder:
         """Specify a preferred model for this request.
         
         Args:
-            model_name: Name of the model (e.g., 'gpt-4o-mini', 'claude-3-sonnet')
+            model: Model enum (e.g., Models.CLAUDE_HAIKU_3_5, Models.GPT_4O_MINI)
             
         Returns:
             A new LLMPromptBuilder instance with the model preference set
+            
+        Example:
+            from fluent_llm import llm, Models
+            llm.model(Models.CLAUDE_HAIKU_3_5).prompt()
         """
-        return self._copy_with_delta_config(preferred_model=model_name)
+        return self._copy_with_delta_config(preferred_model=model.value)
 
     def tool(self, tool_function: Any) -> LLMPromptBuilder:
         """Add a single tool definition from function, auto-deriving metadata.
@@ -304,10 +313,14 @@ class LLMPromptBuilder:
         return final_message
     
     @asyncify
-    async def prompt_for_audio(self, **kwargs: Any) -> Any:
+    async def prompt_for_audio(self, **kwargs: Any) -> tuple[str, bytes]:
         """Execute the prompt and return an audio response.
         
         This creates a conversation with AUDIO response type and executes it.
+        
+        Returns:
+            A tuple of (transcript, audio_data) where transcript is the text
+            version of the audio and audio_data is the raw audio bytes.
         """
         # Create a modified builder with AUDIO expect type
         builder = self._copy_with_delta_config(expect_type=ResponseType.AUDIO)
@@ -315,12 +328,12 @@ class LLMPromptBuilder:
         # Create conversation and execute
         conversation = builder.prompt_conversation(**kwargs)
         
-        # For audio generation, we need to handle the response differently
+        # For audio generation, the conversation yields the raw tuple response
         final_message = None
         async for message in conversation:
             final_message = message
         
-        # Return the audio data (provider-specific format)
+        # Return the audio data (tuple of transcript and audio bytes)
         return final_message
     
     @asyncify

@@ -315,6 +315,14 @@ class LLMConversation:
                 
                 continue  # Continue conversation loop
             else:
+                # For non-text responses (IMAGE, AUDIO), yield the raw response
+                # These are handled specially by prompt_for_image() and prompt_for_audio()
+                from .messages import ResponseType
+                if self._config.expect_type in (ResponseType.IMAGE, ResponseType.AUDIO):
+                    # Don't wrap in TextMessage, just yield the raw response
+                    yield response
+                    return
+                
                 # Final text response
                 if isinstance(response, dict):
                     text_content = response.get('text', str(response))

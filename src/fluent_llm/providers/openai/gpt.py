@@ -1,4 +1,6 @@
-from typing import Any, Tuple, override
+from typing import Any, Tuple, override, Dict
+from enum import Enum
+from functools import cached_property
 from ...usage_tracker import tracker
 from ...messages import Message, AudioMessage, ImageMessage, TextMessage, AgentMessage, ToolCallMessage
 from ...conversation import MessageList
@@ -12,14 +14,27 @@ from decimal import Decimal
 from ...prompt import Prompt
 
 
+class GPTModel(str, Enum):
+    """User-facing GPT model names (aliases)"""
+    GPT_4O_MINI = "gpt-4o-mini"
+    GPT_4_1_MINI = "gpt-4.1-mini"
+    GPT_AUDIO = "gpt-4o-mini-audio"
+    GPT_IMAGE = "gpt-image-1"
+
+
 class OpenAIProvider(LLMProvider):
     def supports_tools(self) -> bool:
         """Check if provider supports tool calling."""
-        return True    
-    def get_models(self) -> Tuple[LLMModel]:
+        return True
+
+    @cached_property
+    def models(self) -> Tuple[LLMModel]:
+        """Get all available models."""
         return (
             LLMModel(
-                name="gpt-4o-mini",
+                id=GPTModel.GPT_4O_MINI,
+                technical_name="gpt-4o-mini",
+                display_name="GPT-4o Mini",
                 text_input=True,
                 image_input=True,
                 audio_input=False,
@@ -30,13 +45,15 @@ class OpenAIProvider(LLMProvider):
                 price_per_million_text_tokens_input=Decimal("0.15"),
                 price_per_million_text_tokens_output=Decimal("0.60"),
                 price_per_million_image_tokens_input=Decimal("1"),
-                price_per_million_image_tokens_output=Decimal('NaN'),  # Not available
-                price_per_million_audio_tokens_input=Decimal('NaN'),   # Not available
-                price_per_million_audio_tokens_output=Decimal('NaN'),  # Not available
+                price_per_million_image_tokens_output=Decimal('NaN'),
+                price_per_million_audio_tokens_input=Decimal('NaN'),
+                price_per_million_audio_tokens_output=Decimal('NaN'),
                 additional_pricing={},
             ),
             LLMModel(
-                name="gpt-4.1-mini",
+                id=GPTModel.GPT_4_1_MINI,
+                technical_name="gpt-4.1-mini",
+                display_name="GPT-4.1 Mini",
                 text_input=True,
                 image_input=True,
                 audio_input=False,
@@ -47,13 +64,15 @@ class OpenAIProvider(LLMProvider):
                 price_per_million_text_tokens_input=Decimal("0.15"),
                 price_per_million_text_tokens_output=Decimal("0.60"),
                 price_per_million_image_tokens_input=Decimal("1"),
-                price_per_million_image_tokens_output=Decimal('NaN'),  # Not available
-                price_per_million_audio_tokens_input=Decimal('NaN'),   # Not available
-                price_per_million_audio_tokens_output=Decimal('NaN'),  # Not available
+                price_per_million_image_tokens_output=Decimal('NaN'),
+                price_per_million_audio_tokens_input=Decimal('NaN'),
+                price_per_million_audio_tokens_output=Decimal('NaN'),
                 additional_pricing={},
             ),
             LLMModel(
-                name="gpt-4o-mini-audio-preview",
+                id=GPTModel.GPT_AUDIO,
+                technical_name="gpt-4o-mini-audio-preview",
+                display_name="GPT-4o Mini Audio",
                 text_input=True,
                 image_input=False,
                 audio_input=True,
@@ -63,14 +82,16 @@ class OpenAIProvider(LLMProvider):
                 structured_output=False,
                 price_per_million_text_tokens_input=Decimal("0.15"),
                 price_per_million_text_tokens_output=Decimal("0.60"),
-                price_per_million_image_tokens_input=Decimal('NaN'),    # Not available
-                price_per_million_image_tokens_output=Decimal('NaN'),   # Not available
+                price_per_million_image_tokens_input=Decimal('NaN'),
+                price_per_million_image_tokens_output=Decimal('NaN'),
                 price_per_million_audio_tokens_input=Decimal("10.00"),
                 price_per_million_audio_tokens_output=Decimal("20.00"),
                 additional_pricing={},
             ),
             LLMModel(
-                name="gpt-image-1",
+                id=GPTModel.GPT_IMAGE,
+                technical_name="gpt-image-1",
+                display_name="GPT Image",
                 text_input=True,
                 image_input=True,
                 audio_input=False,
@@ -106,15 +127,19 @@ class OpenAIProvider(LLMProvider):
 
     async def prompt_via_api(
         self,
-        model: str,
+        model: LLMModel,
         p: Prompt,
         conversation_state=None,
         **kwargs: Any
     ) -> Any:
         """
         Make an async call to the OpenAI API with the given messages and return the appropriate response.
-        The model is always inferred from the input and expected output.
-        Uses the new OpenAI Responses interface.
+        
+        Args:
+            model: The LLMModel to use for the API call
+            p: Prompt containing messages and configuration
+            conversation_state: Optional conversation state
+            **kwargs: Additional provider-specific arguments
         """
         # create client
         client = openai.AsyncOpenAI()
@@ -126,7 +151,7 @@ class OpenAIProvider(LLMProvider):
         if p.image_out:
             # Call the images API
             response = await client.images.generate(
-                model=model,
+                model=model.technical_name,  # Use technical name for API
                 prompt=p.messages.merge_all_text(),
                 n=1,
                 quality="low",
@@ -137,7 +162,7 @@ class OpenAIProvider(LLMProvider):
         elif p.audio_involved:
             # fall back to the Chat Completion API for audio-in :roll:
             api_params = {
-                "model": model,
+                "model": model.technical_name,  # Use technical name for API
                 "messages": openai_messages,
                 "modalities": ['text', 'audio'] if p.audio_out else ['text'],
                 "audio": {
@@ -157,7 +182,7 @@ class OpenAIProvider(LLMProvider):
         # Handle non-image requests using the responses API
         else:
             api_params = {
-                "model": model,
+                "model": model.technical_name,  # Use technical name for API
                 "input": openai_messages,
                 **kwargs,
             }
@@ -174,7 +199,7 @@ class OpenAIProvider(LLMProvider):
                 response = await client.responses.create(**api_params)
 
         # Track API usage - pass the entire response object
-        final_model = getattr(response, 'model', model)   # the Image API doesn't include the model in the response, all others do
+        final_model = getattr(response, 'model', model.technical_name)   # the Image API doesn't include the model in the response, all others do
         tracker.track_usage(self, final_model, response.usage)
 
         # Check response status and finish_reason of the different APIs
