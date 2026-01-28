@@ -17,6 +17,7 @@ class LLMModel(NamedTuple):
     image_output: bool
     audio_output: bool
     structured_output: bool
+    supports_tools: bool  # Whether the model supports tool/function calling
     price_per_million_text_tokens_input: Decimal
     price_per_million_text_tokens_output: Decimal
     price_per_million_image_tokens_input: Decimal
@@ -142,3 +143,6 @@ class LLMProvider(ABC):
 
         if p.image_out and not model.image_output:
             raise ValueError(f"Model {model.display_name} does not support image output")
+
+        if p.has_tools and not model.supports_tools:
+            raise ValueError(f"Model {model.display_name} does not support tool calling")

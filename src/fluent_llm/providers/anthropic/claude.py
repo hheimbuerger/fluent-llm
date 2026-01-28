@@ -21,10 +21,6 @@ class ClaudeModel(str, Enum):
 
 
 class AnthropicProvider(LLMProvider):
-    def supports_tools(self) -> bool:
-        """Check if provider supports tool calling."""
-        return True
-    
     def get_token_type_to_price_mapping(self) -> dict:
         """Get Anthropic-specific token type mapping.
 
@@ -51,6 +47,7 @@ class AnthropicProvider(LLMProvider):
                 audio_input=False,
                 audio_output=False,
                 structured_output=False,
+                supports_tools=True,
                 price_per_million_text_tokens_input=Decimal("0.15"),
                 price_per_million_text_tokens_output=Decimal("1.25"),
                 price_per_million_image_tokens_input=Decimal('NaN'),
@@ -70,6 +67,7 @@ class AnthropicProvider(LLMProvider):
                 audio_input=False,
                 audio_output=False,
                 structured_output=False,
+                supports_tools=True,
                 price_per_million_text_tokens_input=Decimal("1.00"),
                 price_per_million_text_tokens_output=Decimal("5.00"),
                 price_per_million_image_tokens_input=Decimal('NaN'),
@@ -89,6 +87,7 @@ class AnthropicProvider(LLMProvider):
                 audio_input=False,
                 audio_output=False,
                 structured_output=True,
+                supports_tools=True,
                 price_per_million_text_tokens_input=Decimal("3.00"),
                 price_per_million_text_tokens_output=Decimal("15.00"),
                 price_per_million_image_tokens_input=Decimal('NaN'),
@@ -108,6 +107,7 @@ class AnthropicProvider(LLMProvider):
                 audio_input=False,
                 audio_output=False,
                 structured_output=True,
+                supports_tools=True,
                 price_per_million_text_tokens_input=Decimal("3.00"),
                 price_per_million_text_tokens_output=Decimal("15.00"),
                 price_per_million_image_tokens_input=Decimal('NaN'),

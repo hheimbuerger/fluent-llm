@@ -23,10 +23,6 @@ class GPTModel(str, Enum):
 
 
 class OpenAIProvider(LLMProvider):
-    def supports_tools(self) -> bool:
-        """Check if provider supports tool calling."""
-        return True
-
     @cached_property
     def models(self) -> Tuple[LLMModel]:
         """Get all available models."""
@@ -42,6 +38,7 @@ class OpenAIProvider(LLMProvider):
                 image_output=False,
                 audio_output=False,
                 structured_output=True,
+                supports_tools=True,
                 price_per_million_text_tokens_input=Decimal("0.15"),
                 price_per_million_text_tokens_output=Decimal("0.60"),
                 price_per_million_image_tokens_input=Decimal("1"),
@@ -61,6 +58,7 @@ class OpenAIProvider(LLMProvider):
                 image_output=True,
                 audio_output=False,
                 structured_output=True,
+                supports_tools=True,
                 price_per_million_text_tokens_input=Decimal("0.15"),
                 price_per_million_text_tokens_output=Decimal("0.60"),
                 price_per_million_image_tokens_input=Decimal("1"),
@@ -80,6 +78,7 @@ class OpenAIProvider(LLMProvider):
                 image_output=False,
                 audio_output=True,
                 structured_output=False,
+                supports_tools=True,
                 price_per_million_text_tokens_input=Decimal("0.15"),
                 price_per_million_text_tokens_output=Decimal("0.60"),
                 price_per_million_image_tokens_input=Decimal('NaN'),
@@ -99,6 +98,7 @@ class OpenAIProvider(LLMProvider):
                 image_output=True,
                 audio_output=False,
                 structured_output=False,
+                supports_tools=False,
                 price_per_million_text_tokens_input=Decimal("5.00"),  # FILL ME
                 price_per_million_text_tokens_output=Decimal('10.00'), # FIXME: actually unknown, not mentioned on https://platform.openai.com/docs/pricing#latest-models
                 price_per_million_image_tokens_input=Decimal('10.00'),    # Not available

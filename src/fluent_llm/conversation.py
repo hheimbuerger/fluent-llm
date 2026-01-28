@@ -276,13 +276,7 @@ class LLMConversation:
             # Select model and make API call
             provider, model = self._config.model_selector.select_model(p)
             
-            # Check if provider supports tools (only if tools are defined)
-            if self._config.tools and (not hasattr(provider, 'supports_tools') or not provider.supports_tools()):
-                raise ValueError(
-                    f"Provider {type(provider).__name__} does not support tool calling. "
-                    f"Tool calling is currently only supported with Anthropic provider."
-                )
-            
+            # Check model capabilities (including tool support)
             provider.check_capabilities(model, p)
             
             response = await provider.prompt_via_api(
