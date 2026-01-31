@@ -13,7 +13,7 @@ import inspect
 from .utils import asyncify
 
 from pydantic import BaseModel
-from .messages import TextMessage, AudioMessage, ImageMessage, AgentMessage, ResponseType, Role, Message
+from .messages import TextMessage, AudioMessage, ImageMessage, AgentMessage, ToolCallMessage, ResponseType, Role, Message
 from .model_selector import ModelSelectionStrategy, DefaultModelSelectionStrategy
 from .prompt import Prompt
 from .tools import Tool
@@ -238,28 +238,40 @@ class LLMPromptBuilder:
 
     @asyncify
     async def prompt(self, **kwargs: Any) -> str:
-        """Execute the prompt and return final text response.
+        """Execute the prompt and return all text content from the conversation.
         
         This is a convenience method that executes the conversation and returns
-        the final assistant message text.
+        all text content from assistant messages. This includes both intermediate
+        text from tool call messages and final assistant text messages. Empty
+        strings are skipped.
         
         Args:
             **kwargs: Additional arguments passed to the provider API
             
         Returns:
-            The text content of the final assistant message
+            Combined text content from all assistant messages in the conversation
         """
         conversation = self.prompt_conversation(**kwargs)
         
-        # Execute conversation and extract final text response
-        final_message = None
+        # Collect all text content from the conversation
+        text_parts = []
+        all_messages = []
         async for message in conversation:
-            final_message = message
+            all_messages.append(message)
+            if isinstance(message, TextMessage) and message.role == Role.ASSISTANT:
+                if message.text:  # Skip empty strings
+                    text_parts.append(message.text)
+            elif isinstance(message, ToolCallMessage):
+                # Include any text that came with the tool call
+                if message.message:  # Skip empty strings
+                    text_parts.append(message.message)
         
-        if isinstance(final_message, TextMessage) and final_message.role == Role.ASSISTANT:
-            return final_message.text
-        else:
-            return str(final_message) if final_message else ""
+        # Print verbose output if requested
+        if verbose:
+            self._print_verbose(conversation.messages)
+        
+        # Combine all text parts with newlines
+        return "\n".join(text_parts) if text_parts else ""
 
     def expect(self, response_type: ResponseType | Type[BaseModel]) -> LLMPromptBuilder:
         """Specify expected response type.

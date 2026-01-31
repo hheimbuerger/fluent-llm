@@ -330,9 +330,12 @@ class LLMConversation:
                 else:
                     text_content = str(response)
                 
-                text_message = TextMessage(text=text_content, role=Role.ASSISTANT)
-                self.messages.append(text_message)  # Mutate our MessageList
-                yield text_message
+                # Only create TextMessage if there's actual content
+                # (Some models return empty responses after tool calls if they already said everything)
+                if text_content:
+                    text_message = TextMessage(text=text_content, role=Role.ASSISTANT)
+                    self.messages.append(text_message)  # Mutate our MessageList
+                    yield text_message
                 return  # End conversation
     
     def _execute_tool_call(self, tool_name: str, arguments: dict) -> tuple[Any | None, Exception | None]:

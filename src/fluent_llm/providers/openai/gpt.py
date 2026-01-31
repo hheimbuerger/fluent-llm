@@ -158,19 +158,24 @@ class OpenAIProvider(LLMProvider):
                 **kwargs
             )
 
-        elif p.audio_involved:
-            # fall back to the Chat Completion API for audio-in :roll:
+        elif p.audio_involved or p.has_tools:
+            # Use Chat Completions API for audio or tools
+            # (Responses API has different tool format that's more complex)
             api_params = {
                 "model": model.technical_name,  # Use technical name for API
                 "messages": openai_messages,
-                "modalities": ['text', 'audio'] if p.audio_out else ['text'],
-                "audio": {
-                    "format": "wav",
-                    "voice": "nova",    # TODO: pick voice
-                } if p.audio_out else None,
                 "store": True,
                 **kwargs,
             }
+            
+            # Add audio modalities if needed
+            if p.audio_involved:
+                api_params["modalities"] = ['text', 'audio'] if p.audio_out else ['text']
+                if p.audio_out:
+                    api_params["audio"] = {
+                        "format": "wav",
+                        "voice": "nova",    # TODO: pick voice
+                    }
             
             # Add tools if present
             if p.has_tools:
@@ -204,13 +209,19 @@ class OpenAIProvider(LLMProvider):
         # Check response status and finish_reason of the different APIs
         if isinstance(response, openai.types.responses.response.Response):   # Responses API
             status = response.status
-            finish_reason = None   # I can't find the finish reason anywhere on this object
+            finish_reason = None   # Responses API doesn't have a finish_reason field
+            # Check if there are tool calls in the output
+            has_tool_calls = (hasattr(response, 'output') and 
+                            response.output and 
+                            any(item.type == 'function_call' for item in response.output))
         elif isinstance(response, openai.types.images_response.ImagesResponse):   # Image API
             status = None   # the ImagesResponse has no status or reason at all
             finish_reason = None
+            has_tool_calls = False
         elif isinstance(response, openai.types.chat.chat_completion.ChatCompletion):   # Chat Completions API
             status = None
             finish_reason = (response.choices[0].finish_reason if len(response.choices) > 0 else None)
+            has_tool_calls = (finish_reason == "tool_calls")
         else:
             raise NotImplementedError('Unexpected response type')
 
@@ -228,7 +239,7 @@ class OpenAIProvider(LLMProvider):
             raise RuntimeError(error_msg)
 
         # Handle tool calls if present
-        if finish_reason == "tool_calls":
+        if has_tool_calls:
             return self._handle_tool_calls_response(response, p)
 
         # if every check passed, we can now extract and convert the result
@@ -358,16 +369,20 @@ class OpenAIProvider(LLMProvider):
                             "name": tool_call.function.name,
                             "arguments": json.loads(tool_call.function.arguments)
                         })
-        else:
-            # Responses API format (if it supports tool calls)
-            # This is a placeholder - adjust based on actual API structure
-            if hasattr(response, 'tool_calls'):
-                for tool_call in response.tool_calls:
-                    tool_calls.append({
-                        "id": tool_call.id,
-                        "name": tool_call.name,
-                        "arguments": tool_call.arguments
-                    })
+        elif isinstance(response, openai.types.responses.response.Response):
+            # Responses API format - tool calls are in response.output
+            if hasattr(response, 'output') and response.output:
+                import json
+                for item in response.output:
+                    if item.type == 'function_call':
+                        tool_calls.append({
+                            "id": item.call_id,
+                            "name": item.name,
+                            "arguments": json.loads(item.arguments)
+                        })
+            # Get any text content from output_text
+            if hasattr(response, 'output_text') and response.output_text:
+                text_content = response.output_text
         
         if not tool_calls:
             raise RuntimeError("Expected tool calls in response, but found none")
