@@ -132,6 +132,7 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
                    (not p.audio_involved or model.audio_input) and \
                    (not p.image_out or model.image_output) and \
                    (not p.audio_out or model.audio_output) and \
+                   (not p.structured_out or model.structured_output) and \
                    (not (p.text_out or p.expect_type is None) or model.text_output):
                     suitable_models.append(model)
 
@@ -141,6 +142,7 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
                 if p.audio_involved: capabilities.append("audio input")
                 if p.image_out: capabilities.append("image output")
                 if p.audio_out: capabilities.append("audio output")
+                if p.structured_out: capabilities.append("structured output")
                 if p.text_out: capabilities.append("text output")
 
                 raise UnresolvableModelError(

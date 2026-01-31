@@ -2,6 +2,7 @@ from typing import Tuple, Any, Dict
 from decimal import Decimal
 from enum import Enum
 from functools import cached_property
+import json
 import anthropic
 
 from ..provider import LLMProvider, LLMModel
@@ -87,7 +88,7 @@ class AnthropicProvider(LLMProvider):
                 image_output=False,
                 audio_input=False,
                 audio_output=False,
-                structured_output=True,
+                structured_output=False,
                 supports_tools=True,
                 price_per_million_text_tokens_input=Decimal("3.00"),
                 price_per_million_text_tokens_output=Decimal("15.00"),
@@ -136,8 +137,30 @@ class AnthropicProvider(LLMProvider):
         if p.has_tools:
             api_params["tools"] = self._convert_tools_to_api_format(p.tools)
 
+        # Handle structured output using Anthropic's beta feature
+        extra_headers = {}
+        if p.structured_out:
+            # Enable structured outputs beta
+            extra_headers["anthropic-beta"] = "structured-outputs-2025-11-13"
+            # Get JSON schema from Pydantic model
+            schema = p.expect_type.model_json_schema()
+            # Anthropic requires additionalProperties: false for object types
+            schema = self._add_additional_properties_false(schema)
+            api_params["extra_body"] = {
+                "output_format": {
+                    "type": "json_schema",
+                    "schema": schema
+                }
+            }
+
         try:
-            response = await client.messages.create(**api_params)
+            if extra_headers:
+                response = await client.messages.create(
+                    **api_params,
+                    extra_headers=extra_headers
+                )
+            else:
+                response = await client.messages.create(**api_params)
             tracker.track_usage(self, model.technical_name, response.usage)
         except anthropic.APIError as e:
             if "tool" in str(e).lower():
@@ -154,6 +177,9 @@ class AnthropicProvider(LLMProvider):
             # Handle tool calling response
             return await self._handle_tool_use_response(response, p)
         elif stop_reason == "end_turn":
+            # Handle structured output response
+            if p.structured_out:
+                return self._handle_structured_response(response, p)
             # Handle regular text response
             return self._handle_text_response(response)
         elif stop_reason == "max_tokens":
@@ -175,6 +201,45 @@ class AnthropicProvider(LLMProvider):
             })
         return api_tools
 
+    def _add_additional_properties_false(self, schema: dict) -> dict:
+        """Recursively add additionalProperties: false to all object types in schema.
+        
+        Anthropic's structured outputs require this for strict schema validation.
+        """
+        if not isinstance(schema, dict):
+            return schema
+        
+        result = schema.copy()
+        
+        # If this is an object type, add additionalProperties: false
+        if result.get("type") == "object":
+            result["additionalProperties"] = False
+        
+        # Recursively process nested schemas
+        if "properties" in result:
+            result["properties"] = {
+                k: self._add_additional_properties_false(v) 
+                for k, v in result["properties"].items()
+            }
+        
+        # Handle $defs (Pydantic uses this for nested models)
+        if "$defs" in result:
+            result["$defs"] = {
+                k: self._add_additional_properties_false(v) 
+                for k, v in result["$defs"].items()
+            }
+        
+        # Handle array items
+        if "items" in result:
+            result["items"] = self._add_additional_properties_false(result["items"])
+        
+        # Handle anyOf, oneOf, allOf
+        for key in ("anyOf", "oneOf", "allOf"):
+            if key in result:
+                result[key] = [self._add_additional_properties_false(item) for item in result[key]]
+        
+        return result
+
     def _handle_text_response(self, response) -> str:
         """Handle a regular text response from Anthropic."""
         # Handle empty content (can happen with some API responses)
@@ -189,6 +254,18 @@ class AnthropicProvider(LLMProvider):
             raise RuntimeError(f"Unexpected block type {response_message.type!r}, expected 'text'")
 
         return response_message.text
+
+    def _handle_structured_response(self, response, p: Prompt) -> Any:
+        """Handle a structured output response from Anthropic.
+        
+        Parses the JSON response and constructs the expected Pydantic model.
+        """
+        text_content = self._handle_text_response(response)
+        data = json.loads(text_content)
+        
+        # Construct the Pydantic model instance from the parsed JSON
+        pydantic_model_class = p.expect_type
+        return pydantic_model_class(**data)
 
     async def _handle_tool_use_response(self, response, p: Prompt) -> Any:
         """Handle a tool use response from Anthropic.
