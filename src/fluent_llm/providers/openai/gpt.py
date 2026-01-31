@@ -4,6 +4,7 @@ from functools import cached_property
 from ...usage_tracker import tracker
 from ...messages import Message, AudioMessage, ImageMessage, TextMessage, AgentMessage, ToolCallMessage
 from ...conversation import MessageList
+from ...client_cache import get_client
 import openai
 import base64
 from io import BytesIO
@@ -129,7 +130,6 @@ class OpenAIProvider(LLMProvider):
         self,
         model: LLMModel,
         p: Prompt,
-        conversation_state=None,
         **kwargs: Any
     ) -> Any:
         """
@@ -138,11 +138,10 @@ class OpenAIProvider(LLMProvider):
         Args:
             model: The LLMModel to use for the API call
             p: Prompt containing messages and configuration
-            conversation_state: Optional conversation state
             **kwargs: Additional provider-specific arguments
         """
-        # create client
-        client = openai.AsyncOpenAI()
+        # Get cached client (prevents GC issues in REPL)
+        client = get_client('openai', openai.AsyncOpenAI)
 
         # Prepare messages - use the proper conversion method that handles tool calls
         openai_messages = self._convert_messages_to_openai_format(p.messages)

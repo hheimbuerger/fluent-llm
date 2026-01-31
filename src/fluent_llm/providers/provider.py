@@ -41,7 +41,6 @@ class LLMProvider(ABC):
         self,
         model: LLMModel,
         p: Prompt,
-        conversation_state=None,
         **kwargs: Any
     ) -> Any:
         """Make an async call to the provider's API with the given prompt and return the response.
@@ -49,7 +48,6 @@ class LLMProvider(ABC):
         Args:
             model: The LLMModel to use for the API call
             p: Prompt containing messages and configuration
-            conversation_state: Optional conversation state
             **kwargs: Additional provider-specific arguments
         """
     

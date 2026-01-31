@@ -282,7 +282,6 @@ class LLMConversation:
             response = await provider.prompt_via_api(
                 model=model,
                 p=p,
-                conversation_state=None,  # We manage our own state
                 **self._kwargs
             )
             

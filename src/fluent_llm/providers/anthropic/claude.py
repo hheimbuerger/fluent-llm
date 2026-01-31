@@ -7,6 +7,7 @@ import anthropic
 from ..provider import LLMProvider, LLMModel
 from ...messages import TextMessage, ImageMessage, AgentMessage, ToolCallMessage
 from ...conversation import MessageList
+from ...client_cache import get_client
 from ...exceptions import *
 from ...usage_tracker import tracker
 from ...prompt import Prompt
@@ -118,8 +119,9 @@ class AnthropicProvider(LLMProvider):
             ),
         )
 
-    async def prompt_via_api(self, model: LLMModel, p: Prompt, conversation_state=None, **kwargs: Any) -> Any:
-        client = anthropic.AsyncAnthropic()
+    async def prompt_via_api(self, model: LLMModel, p: Prompt, **kwargs: Any) -> Any:
+        # Get cached client (prevents GC issues in REPL)
+        client = get_client('anthropic', anthropic.AsyncAnthropic)
 
         # Prepare the API call parameters
         api_params = {
@@ -150,7 +152,7 @@ class AnthropicProvider(LLMProvider):
         
         if stop_reason == "tool_use":
             # Handle tool calling response
-            return await self._handle_tool_use_response(response, p, conversation_state)
+            return await self._handle_tool_use_response(response, p)
         elif stop_reason == "end_turn":
             # Handle regular text response
             return self._handle_text_response(response)
@@ -188,7 +190,7 @@ class AnthropicProvider(LLMProvider):
 
         return response_message.text
 
-    async def _handle_tool_use_response(self, response, p: Prompt, conversation_state=None) -> Any:
+    async def _handle_tool_use_response(self, response, p: Prompt) -> Any:
         """Handle a tool use response from Anthropic.
         
         For the new async generator pattern, this method returns a response object
@@ -222,8 +224,7 @@ class AnthropicProvider(LLMProvider):
         original_prompt: Prompt, 
         assistant_response, 
         tool_results: list,
-        assistant_text: str,
-        conversation_state=None
+        assistant_text: str
     ) -> str:
         """Continue the conversation after tool execution."""
         client = anthropic.AsyncAnthropic()
@@ -293,7 +294,7 @@ class AnthropicProvider(LLMProvider):
         
         if stop_reason == "tool_use":
             # Recursive tool calling - handle additional tool calls
-            return await self._handle_tool_use_response(final_response, original_prompt, conversation_state)
+            return await self._handle_tool_use_response(final_response, original_prompt)
         elif stop_reason == "end_turn":
             return self._handle_text_response(final_response)
         else:
