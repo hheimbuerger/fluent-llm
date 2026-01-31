@@ -63,7 +63,7 @@ conversation = llm \
     .agent("You are a creative writer.") \
     .assistant("I'm ready to help you craft amazing stories!") \
     .request("Write a short story about a robot") \
-    .prompt_conversation()
+    .begin_conversation()
 ```
 
 ## Submitting prompts
@@ -85,7 +85,7 @@ They will either return the desired response if processing was successful, or ra
 
 Alternatively, begin a conversation:
 
-* `.prompt_conversation()`: Starts a conversation with the LLM, and returns a `LLMConversation` instance.
+* `.begin_conversation()`: Starts a conversation with the LLM, and returns a `LLMConversation` instance.
 
 This instance implements the async generator protocol, and can be used to iterate over the responses from the LLM.
 
@@ -93,7 +93,7 @@ This instance implements the async generator protocol, and can be used to iterat
 conversation = llm \
     .agent("You are a helpful assistant.") \
     .request("What is Python?") \
-    .prompt_conversation()
+    .begin_conversation()
 
 async for message in conversation:
     print(f"Assistant: {message.text}")
@@ -105,7 +105,7 @@ Afterwards, you can retrieve a new builder from `conversation.continuation`, whi
 # Continue the conversation
 follow_up = conversation.continuation \
     .request("Tell me more about Python functions") \
-    .prompt_conversation()
+    .begin_conversation()
 
 async for message in follow_up:
     print(f"Assistant: {message.text}")
@@ -120,7 +120,7 @@ The continuation system allows you to seamlessly continue conversations:
 conversation = llm \
     .agent("You are a math tutor.") \
     .request("What is 2 + 2?") \
-    .prompt_conversation()
+    .begin_conversation()
 
 async for message in conversation:
     print(message.text)  # "2 + 2 equals 4."
@@ -128,13 +128,13 @@ async for message in conversation:
 # Continue with follow-up questions
 continuation = conversation.continuation \
     .request("What about 3 + 3?") \
-    .prompt_conversation()
+    .begin_conversation()
 
 async for message in continuation:
     print(message.text)  # "3 + 3 equals 6."
 
 # Access continuation at any time during iteration
-conversation = llm.request("Count to 5").prompt_conversation()
+conversation = llm.request("Count to 5").begin_conversation()
 count = 0
 async for message in conversation:
     count += 1
@@ -145,7 +145,7 @@ async for message in conversation:
 # The conversation has the partial response
 follow_up = conversation.continuation \
     .request("Now count backwards from 5") \
-    .prompt_conversation()
+    .begin_conversation()
 ```
 
 ## Getting Started
@@ -358,7 +358,7 @@ continuation = conversation.continuation \
     .provider("anthropic") \
     .model("claude-sonnet-4-20250514") \
     .request("Tell me more") \
-    .prompt_conversation()
+    .begin_conversation()
 
 async for message in continuation:
     print(message.text)
@@ -379,7 +379,7 @@ However, note that you're probably quickly reaching the point at which you shoul
 
 ### Invocation
 
-Instead of using the convenience methods `.prompt_*()`, you can use the `.call()` method to execute the prompt and return a response.
+Instead of using the convenience methods `.prompt_*()`, you can use the `.call()` method to execute the prompt and return a response. The `.call()` method also supports a `verbose=True` parameter that prints a conversation trace to stderr, useful for debugging tool calls and multi-turn interactions.
 
 ### Client
 

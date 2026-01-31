@@ -19,7 +19,6 @@ from .prompt import Prompt
 from .tools import Tool
 from fluent_llm import usage_tracker
 from .conversation import MessageList, LLMConversation, ConversationConfig
-from .exceptions import DeltaApplicationError
 
 __all__: Sequence[str] = [
     "llm",
@@ -200,8 +199,12 @@ class LLMPromptBuilder:
     # ------------------------------------------------------------------
     # Execution methods
     # ------------------------------------------------------------------
-    def prompt_conversation(self, **kwargs: Any) -> LLMConversation:
-        """Apply deltas and return conversation for execution.
+    def begin_conversation(self, **kwargs: Any) -> LLMConversation:
+        """Apply deltas and return conversation for streaming iteration.
+        
+        This is the foundation layer - returns an async iterable conversation
+        that yields messages as they arrive. Use this when you need streaming
+        or manual control over message iteration.
         
         Args:
             **kwargs: Additional arguments passed to the provider API
@@ -211,7 +214,7 @@ class LLMPromptBuilder:
             
         Example:
             ```python
-            conversation = llm.agent("...").request("...").prompt_conversation()
+            conversation = llm.agent("...").request("...").begin_conversation()
             
             # Iterate through messages
             async for message in conversation:
@@ -221,29 +224,94 @@ class LLMPromptBuilder:
             continuation = conversation.continuation
             ```
         """
-        try:
-            # Apply delta messages
-            self._conversation.messages.extend(self._delta_messages)
+        # Apply delta messages
+        self._conversation.messages.extend(self._delta_messages)
+        
+        # Apply delta config
+        if self._delta_config:
+            self._conversation.apply_config_deltas(self._delta_config)
+        
+        # Store execution kwargs
+        self._conversation._kwargs.update(kwargs)
+        
+        return self._conversation
+
+    async def call(self, *, verbose: bool = False, **kwargs: Any) -> Any:
+        """Execute the prompt and return the response based on expected type.
+        
+        This is the implementation layer - iterates through the conversation,
+        collects results, and returns based on the expected response type.
+        Supports verbose mode for debugging.
+        
+        Args:
+            verbose: If True, print conversation trace to stderr for debugging
+            **kwargs: Additional arguments passed to the provider API
             
-            # Apply delta config
-            if self._delta_config:
-                self._conversation.apply_config_deltas(self._delta_config)
-            
-            # Store execution kwargs
-            self._conversation._kwargs.update(kwargs)
-            
-            return self._conversation
-        except Exception as e:
-            raise DeltaApplicationError(f"Failed to apply deltas to conversation: {str(e)}") from e
+        Returns:
+            Response based on expect type:
+            - TEXT (default): Combined text from assistant messages
+            - IMAGE: Image data from provider
+            - AUDIO: Tuple of (transcript, audio_bytes)
+            - Pydantic model: Parsed structured response
+        """
+        expect_type = self._delta_config.get("expect_type", ResponseType.TEXT)
+        
+        conversation = self.begin_conversation(**kwargs)
+        
+        # Single iteration loop for all types
+        final_message = None
+        text_parts = []
+        
+        async for message in conversation:
+            final_message = message
+            # Collect text for TEXT type
+            if expect_type == ResponseType.TEXT:
+                if isinstance(message, TextMessage) and message.role == Role.ASSISTANT and message.text:
+                    text_parts.append(message.text)
+                elif isinstance(message, ToolCallMessage) and message.message:
+                    text_parts.append(message.message)
+        
+        if verbose:
+            self._print_verbose(conversation.messages)
+        
+        # Return based on type
+        if expect_type == ResponseType.TEXT:
+            return "\n".join(text_parts) if text_parts else ""
+        else:
+            # IMAGE, AUDIO, or Pydantic model - return final message
+            return final_message
+    
+    def _print_verbose(self, messages: MessageList) -> None:
+        """Print all messages to stderr in a compressed format."""
+        import sys
+        
+        print("\n=== CONVERSATION TRACE ===", file=sys.stderr)
+        for i, msg in enumerate(messages):
+            if isinstance(msg, AgentMessage):
+                print(f"[{i}] SYSTEM: {msg.text[:100]}{'...' if len(msg.text) > 100 else ''}", file=sys.stderr)
+            elif isinstance(msg, TextMessage):
+                role = msg.role.value.upper()
+                text = msg.text[:100] + ('...' if len(msg.text) > 100 else '') if msg.text else '(empty)'
+                print(f"[{i}] {role}: {text}", file=sys.stderr)
+            elif isinstance(msg, ToolCallMessage):
+                print(f"[{i}] TOOL_CALL: {msg.tool_name}({msg.arguments})", file=sys.stderr)
+                print(f"    message: {msg.message[:80] if msg.message else '(none)'}{'...' if msg.message and len(msg.message) > 80 else ''}", file=sys.stderr)
+                result_str = str(msg.result)[:80] if msg.result else str(msg.error)[:80] if msg.error else '(none)'
+                print(f"    result: {result_str}", file=sys.stderr)
+            elif isinstance(msg, ImageMessage):
+                print(f"[{i}] IMAGE: {msg.media_type}", file=sys.stderr)
+            elif isinstance(msg, AudioMessage):
+                print(f"[{i}] AUDIO: {msg.audio_path}", file=sys.stderr)
+            else:
+                print(f"[{i}] UNKNOWN: {type(msg).__name__}", file=sys.stderr)
+        print("=== END TRACE ===\n", file=sys.stderr)
 
     @asyncify
     async def prompt(self, **kwargs: Any) -> str:
-        """Execute the prompt and return all text content from the conversation.
+        """Execute the prompt and return text content.
         
-        This is a convenience method that executes the conversation and returns
-        all text content from assistant messages. This includes both intermediate
-        text from tool call messages and final assistant text messages. Empty
-        strings are skipped.
+        Simple convenience method for the common case. For verbose/expert mode,
+        use .call(verbose=True) instead.
         
         Args:
             **kwargs: Additional arguments passed to the provider API
@@ -251,27 +319,7 @@ class LLMPromptBuilder:
         Returns:
             Combined text content from all assistant messages in the conversation
         """
-        conversation = self.prompt_conversation(**kwargs)
-        
-        # Collect all text content from the conversation
-        text_parts = []
-        all_messages = []
-        async for message in conversation:
-            all_messages.append(message)
-            if isinstance(message, TextMessage) and message.role == Role.ASSISTANT:
-                if message.text:  # Skip empty strings
-                    text_parts.append(message.text)
-            elif isinstance(message, ToolCallMessage):
-                # Include any text that came with the tool call
-                if message.message:  # Skip empty strings
-                    text_parts.append(message.message)
-        
-        # Print verbose output if requested
-        if verbose:
-            self._print_verbose(conversation.messages)
-        
-        # Combine all text parts with newlines
-        return "\n".join(text_parts) if text_parts else ""
+        return await self.call(**kwargs)
 
     def expect(self, response_type: ResponseType | Type[BaseModel]) -> LLMPromptBuilder:
         """Specify expected response type.
@@ -284,73 +332,31 @@ class LLMPromptBuilder:
         """
         return self._copy_with_delta_config(expect_type=response_type)
     
-    async def call(self, **kwargs: Any) -> Any:
-        """Execute the prompt and return the response.
-        
-        This method creates a temporary conversation, executes it, and returns
-        the final result based on the expected response type.
-        """
-        # Get the expected type from delta config or default to TEXT
-        expect_type = self._delta_config.get("expect_type", ResponseType.TEXT)
-        
-        # For image/audio/structured output, we need special handling
-        if expect_type == ResponseType.IMAGE:
-            return await self.prompt_for_image(**kwargs)
-        elif expect_type == ResponseType.AUDIO:
-            return await self.prompt_for_audio(**kwargs)
-        elif inspect.isclass(expect_type) and issubclass(expect_type, BaseModel):
-            return await self.prompt_for_type(expect_type, **kwargs)
-        else:
-            return await self.prompt(**kwargs)
-    
     @asyncify
     async def prompt_for_image(self, **kwargs: Any) -> Any:
         """Execute the prompt and return an image response.
         
-        This creates a conversation with IMAGE response type and executes it.
+        Convenience method equivalent to .expect(ResponseType.IMAGE).call()
         """
-        # Create a modified builder with IMAGE expect type
-        builder = self._copy_with_delta_config(expect_type=ResponseType.IMAGE)
-        
-        # Create conversation and execute
-        conversation = builder.prompt_conversation(**kwargs)
-        
-        # For image generation, we need to handle the response differently
-        # The provider will return image data
-        final_message = None
-        async for message in conversation:
-            final_message = message
-        
-        # Return the image data (provider-specific format)
-        return final_message
+        return await self.expect(ResponseType.IMAGE).call(**kwargs)
     
     @asyncify
     async def prompt_for_audio(self, **kwargs: Any) -> tuple[str, bytes]:
         """Execute the prompt and return an audio response.
         
-        This creates a conversation with AUDIO response type and executes it.
+        Convenience method equivalent to .expect(ResponseType.AUDIO).call()
         
         Returns:
             A tuple of (transcript, audio_data) where transcript is the text
             version of the audio and audio_data is the raw audio bytes.
         """
-        # Create a modified builder with AUDIO expect type
-        builder = self._copy_with_delta_config(expect_type=ResponseType.AUDIO)
-        
-        # Create conversation and execute
-        conversation = builder.prompt_conversation(**kwargs)
-        
-        # For audio generation, the conversation yields the raw tuple response
-        final_message = None
-        async for message in conversation:
-            final_message = message
-        
-        # Return the audio data (tuple of transcript and audio bytes)
-        return final_message
+        return await self.expect(ResponseType.AUDIO).call(**kwargs)
     
     @asyncify
     async def prompt_for_type(self, response_type: Type[BaseModel], **kwargs: Any) -> Any:
         """Execute the prompt and return a structured response.
+        
+        Convenience method equivalent to .expect(response_type).call()
         
         Args:
             response_type: A Pydantic BaseModel class to parse the response into
@@ -358,19 +364,7 @@ class LLMPromptBuilder:
         Returns:
             An instance of the specified Pydantic model
         """
-        # Create a modified builder with structured output type
-        builder = self._copy_with_delta_config(expect_type=response_type)
-        
-        # Create conversation and execute
-        conversation = builder.prompt_conversation(**kwargs)
-        
-        # Execute and get final response
-        final_message = None
-        async for message in conversation:
-            final_message = message
-        
-        # Return the structured data (provider will handle parsing)
-        return final_message
+        return await self.expect(response_type).call(**kwargs)
 
     @property
     def usage(self):

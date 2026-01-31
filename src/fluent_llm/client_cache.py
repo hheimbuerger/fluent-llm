@@ -25,6 +25,11 @@ def get_client(provider: str, factory: callable) -> Any:
     return _clients[provider]
 
 
+def clear_cache():
+    """Clear all cached clients. Useful for testing."""
+    _clients.clear()
+
+
 def _cleanup():
     """Best-effort cleanup of all cached clients on exit."""
     import asyncio

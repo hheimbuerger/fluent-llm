@@ -56,8 +56,8 @@ async def test_tool_calling_with_prompt(provider):
 
 @pytest.mark.live
 @pytest.mark.asyncio
-async def test_tool_calling_with_prompt_conversation(provider):
-    """Test tool calling with .prompt_conversation() - manual iteration."""
+async def test_tool_calling_with_begin_conversation(provider):
+    """Test tool calling with .begin_conversation() - manual iteration."""
     # Create a real function that we'll spy on
     call_tracker = Mock()
     
@@ -79,7 +79,7 @@ async def test_tool_calling_with_prompt_conversation(provider):
         .agent("You are a helpful assistant. Use the get_weather tool when asked about weather.")\
         .tool(get_weather)\
         .request("What's the weather in Tokyo?")\
-        .prompt_conversation()
+        .begin_conversation()
     
     # Collect messages by iterating
     messages = []
@@ -118,7 +118,7 @@ async def test_conversation_continuation(provider):
     conversation = provider\
         .agent("You are helpful. Be concise.")\
         .request("What is 2+2?")\
-        .prompt_conversation()
+        .begin_conversation()
     
     messages1 = []
     async for message in conversation:
@@ -130,7 +130,7 @@ async def test_conversation_continuation(provider):
     
     # Continue conversation
     continuation = conversation.continuation
-    next_conversation = continuation.request("What is that plus 3?").prompt_conversation()
+    next_conversation = continuation.request("What is that plus 3?").begin_conversation()
     
     messages2 = []
     async for message in next_conversation:

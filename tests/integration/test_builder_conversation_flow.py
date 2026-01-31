@@ -5,6 +5,15 @@ from fluent_llm import llm, MessageList
 from fluent_llm.conversation import LLMConversation
 from fluent_llm.messages import TextMessage, AgentMessage, ToolCallMessage, Role
 from fluent_llm.tools import Tool
+from fluent_llm import client_cache
+
+
+@pytest.fixture(autouse=True)
+def clear_client_cache():
+    """Clear the client cache before each test to ensure test isolation."""
+    client_cache.clear_cache()
+    yield
+    client_cache.clear_cache()
 
 
 class TestBuilderToConversationToContinuation:
@@ -31,7 +40,7 @@ class TestBuilderToConversationToContinuation:
             builder = llm.agent("You are helpful").request("Hi")
             
             # Execute conversation
-            conversation = builder.prompt_conversation()
+            conversation = builder.begin_conversation()
             
             messages = []
             async for message in conversation:
@@ -75,7 +84,7 @@ class TestBuilderToConversationToContinuation:
             
             # First turn
             builder1 = LLMPromptBuilder().agent("You are helpful").request("First question")
-            conversation1 = builder1.prompt_conversation()
+            conversation1 = builder1.begin_conversation()
             
             messages1 = []
             async for message in conversation1:
@@ -161,7 +170,7 @@ class TestSerializationRestorationContinuation:
             # Continue
             continuation = restored_conversation.continuation
             builder = continuation.request("Follow up question")
-            next_conversation = builder.prompt_conversation()
+            next_conversation = builder.begin_conversation()
             
             messages = []
             async for message in next_conversation:
@@ -224,7 +233,7 @@ class TestConfigurationManagement:
         from fluent_llm import Models, Providers
         
         builder = llm.model(Models.GPT_5_MINI).provider(Providers.OPENAI)
-        conversation = builder.prompt_conversation()
+        conversation = builder.begin_conversation()
         
         assert conversation._config.preferred_model == Models.GPT_5_MINI
         assert conversation._config.preferred_provider == Providers.OPENAI
@@ -251,7 +260,7 @@ class TestConfigurationManagement:
             return x * 2
         
         builder = llm.tool(test_tool)
-        conversation = builder.prompt_conversation()
+        conversation = builder.begin_conversation()
         
         assert len(conversation._config.tools) == 1
         assert conversation._config.tools[0].name == "test_tool"
@@ -270,7 +279,7 @@ class TestCrossComponentInteractions:
                    .request("User message")
                    .assistant("Assistant message"))
         
-        conversation = builder.prompt_conversation()
+        conversation = builder.begin_conversation()
         
         # Messages should be applied
         assert len(conversation.messages) == 3
@@ -328,7 +337,7 @@ class TestCrossComponentInteractions:
                        .assistant("I understand")
                        .request("Second question"))
             
-            conversation = builder.prompt_conversation()
+            conversation = builder.begin_conversation()
             
             # Verify messages before execution
             assert len(conversation.messages) == 4
@@ -348,7 +357,7 @@ class TestCrossComponentInteractions:
         from fluent_llm.builder import LLMPromptBuilder
         
         builder = LLMPromptBuilder()
-        conversation = builder.prompt_conversation()
+        conversation = builder.begin_conversation()
         
         assert len(conversation.messages) == 0
 
@@ -358,7 +367,7 @@ class TestCrossComponentInteractions:
         from fluent_llm import Models, Providers
         
         builder = LLMPromptBuilder().model(Models.GPT_5_MINI).provider(Providers.OPENAI)
-        conversation = builder.prompt_conversation()
+        conversation = builder.begin_conversation()
         
         assert len(conversation.messages) == 0
         assert conversation._config.preferred_model == Models.GPT_5_MINI

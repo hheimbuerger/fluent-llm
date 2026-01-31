@@ -46,7 +46,7 @@ async def test_serialization_and_restoration(provider):
     conversation = provider\
         .agent("You are helpful. Be concise.")\
         .request("What is Python?")\
-        .prompt_conversation()
+        .begin_conversation()
     
     messages = []
     async for message in conversation:
