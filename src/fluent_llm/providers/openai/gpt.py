@@ -203,8 +203,10 @@ class OpenAIProvider(LLMProvider):
                 response = await client.responses.create(**api_params)
 
         # Track API usage - pass the entire response object
-        final_model = getattr(response, 'model', model.technical_name)   # the Image API doesn't include the model in the response, all others do
-        tracker.track_usage(self, final_model, response.usage)
+        # Note: Image API doesn't return usage data
+        if hasattr(response, 'usage') and response.usage is not None:
+            final_model = getattr(response, 'model', model.technical_name)
+            tracker.track_usage(self, final_model, response.usage)
 
         # Check response status and finish_reason of the different APIs
         if isinstance(response, openai.types.responses.response.Response):   # Responses API

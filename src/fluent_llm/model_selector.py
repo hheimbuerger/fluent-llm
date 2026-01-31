@@ -10,7 +10,6 @@ from .prompt import Prompt
 from .providers.provider import LLMModel, LLMProvider
 from .providers.registry import ProviderRegistry
 from .providers.openai.gpt import OpenAIProvider, GPTModel
-from .providers.anthropic.claude import AnthropicProvider, ClaudeModel
 
 
 class UnresolvableModelError(Exception):
@@ -152,22 +151,6 @@ class DefaultModelSelectionStrategy(ModelSelectionStrategy):
             # Select the first suitable model (could be enhanced with better selection logic)
             selected_model = suitable_models[0]
             return provider_instance, selected_model
-
-        # === from here on actual autoselection algorithm, given no hints ===
-
-        # Prefer Anthropic when tools are present or when using conversation mode
-        if p.has_tools or p.is_conversation:
-            # Use Anthropic for tool calling and conversations
-            provider = AnthropicProvider()
-            
-            # Select appropriate Anthropic model based on capabilities
-            if p.image_involved:
-                model_id = ClaudeModel.SONNET_4
-            else:
-                model_id = ClaudeModel.HAIKU_3_5
-            
-            model = provider.get_model_by_id(model_id)
-            return provider, model
 
         # Check for image output first
         if p.image_out:
