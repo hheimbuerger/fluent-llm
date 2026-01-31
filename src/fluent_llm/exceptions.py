@@ -31,3 +31,18 @@ class DeltaApplicationError(Exception):
 class ConversationConfigurationError(Exception):
     """Raised when conversation configuration is invalid."""
     pass
+
+
+class MaxTokensExceededError(RuntimeError):
+    """Raised when the LLM response was truncated due to reaching the max tokens limit.
+    
+    This happens when the model's output exceeds the configured max_tokens parameter.
+    The response is incomplete and continuation logic would be needed to get the full output.
+    """
+    def __init__(self, provider: str, message: str | None = None):
+        self.provider = provider
+        self.message = message or f"Generation stopped due to max tokens limit"
+        super().__init__(self.message)
+
+    def __str__(self) -> str:
+        return f"{self.provider}: {self.message}"

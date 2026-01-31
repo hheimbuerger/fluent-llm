@@ -65,3 +65,6 @@ markers = [
 
 # Default options
 addopts = "-v --doctest-glob=*.md -m 'not live'"
+
+# Load environment variables from .env file
+env_files = [".env"]

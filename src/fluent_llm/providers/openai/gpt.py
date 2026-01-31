@@ -228,8 +228,9 @@ class OpenAIProvider(LLMProvider):
         # Verify finish_reason – only 'stop' and 'tool_calls' are considered success.
         if finish_reason is not None and finish_reason not in ("stop", "tool_calls"):
             if finish_reason == "length":
-                raise NotImplementedError(
-                    "OpenAI generation stopped due to length; continuation not implemented."
+                raise MaxTokensExceededError(
+                    provider="OpenAI",
+                    message="Generation stopped due to length; continuation not implemented."
                 )
             raise RuntimeError(f"OpenAI API returned unexpected finish_reason: {finish_reason!r}")
         if status is not None and status != 'completed':

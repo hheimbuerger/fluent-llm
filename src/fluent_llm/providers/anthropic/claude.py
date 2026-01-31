@@ -183,9 +183,9 @@ class AnthropicProvider(LLMProvider):
             # Handle regular text response
             return self._handle_text_response(response)
         elif stop_reason == "max_tokens":
-            # Continuation logic not yet implemented; treat as failure.
-            raise NotImplementedError(
-                "Anthropic generation stopped due to max_tokens; continuation not implemented."
+            raise MaxTokensExceededError(
+                provider="Anthropic",
+                message="Generation stopped due to max_tokens; continuation not implemented."
             )
         else:
             raise RuntimeError(f"Anthropic API returned unexpected stop_reason: {stop_reason!r}")
